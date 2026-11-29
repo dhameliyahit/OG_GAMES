@@ -1,0 +1,30 @@
+---
+import Layout from '../layouts/Layout.astro';
+import HeroBanner from '../components/home/HeroBanner.astro';
+import GameGrid from '../components/home/GameGrid.astro';
+import CategoryBar from '../components/home/CategoryBar.astro';
+import { fetchPublishedGames, fetchFeaturedGame, fetchCategories } from '../services/gameService';
+
+// Fetch data cleanly via gameService
+const [allGames, featuredGame, categories] = await Promise.all([
+  fetchPublishedGames(),
+  fetchFeaturedGame(),
+  fetchCategories(),
+]);
+---
+
+<Layout title="OG Games - Free Online Browser Games">
+  <div class="home-page-content">
+    <CategoryBar categories={categories} />
+    <GameGrid games={allGames} title="All Games" />
+  </div>
+</Layout>
+
+<style>
+  .home-page-content {
+    width: 100%;
+    max-width: 100%;
+    padding: 8px 0 40px;
+    box-sizing: border-box;
+  }
+</style>

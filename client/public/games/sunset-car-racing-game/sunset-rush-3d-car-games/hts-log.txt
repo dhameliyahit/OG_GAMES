@@ -1,0 +1,13 @@
+HTTrack3.51-0 launched on Thu, 26 Nov 2026 23:30:01 at https://html-classic.itch.zone/html/20204577/index.html?v=1793541762 +*.png +*.gif +*.jpg +*.jpeg +*.webp +*.avif +*.svg +*.css +*.js +*.woff2 +*.woff +*.ttf +*.otf +*.mp4 +*.webm -ad.doubleclick.net/* -mime:application/foobar
+(winhttrack -qwC2%Ps2u1%s%uN0%I0p3DaK0H0%kf2%f#f -F "Mozilla/5.0 (compatible; HTTrack/3.x; +https://www.httrack.com/)" -%F "<!-- Mirrored from {url} by HTTrack Website Copier/3.x [XR&CO], {date} -->" -%l "en, *" https://html-classic.itch.zone/html/20204577/index.html?v=1793541762 -O1 D:\personal\adsense\new-own\itch.io\sunset-rush-3d-car-games\sunset-rush-3d-car-games +*.png +*.gif +*.jpg +*.jpeg +*.webp +*.avif +*.svg +*.css +*.js +*.woff2 +*.woff +*.ttf +*.otf +*.mp4 +*.webm -ad.doubleclick.net/* -mime:application/foobar )
+
+Information, Warnings and Errors reported for this mirror:
+note:	the hts-log.txt file, and hts-cache folder, may contain sensitive information,
+	such as username/password authentication for websites mirrored in this project
+	do not share these files/folders if you want these information to remain private
+
+23:30:15	Error: 	"Not Found" (404) at link https://html-classic.itch.zone/html/20204577/THREE.SceneUtils has been moved to /examples/jsm/utils/SceneUtils.js (from https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js)
+23:30:15	Error: 	"Not Found" (404) at link https://html-classic.itch.zone/html/20204577/THREE.LensFlare has been moved to /examples/jsm/objects/Lensflare.js (from https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js)
+
+HTTrack Website Copier/3.51-0 mirror complete in 14 seconds : 7 links scanned, 4 files written (1148599 bytes overall) [276517 bytes received at 19751 bytes/sec], 1209427 bytes transferred using HTTP compression in 7 files, ratio 22%, 2.0 requests per connection
+(2 errors, 0 warnings, 0 messages)

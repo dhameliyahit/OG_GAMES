@@ -1,0 +1,259 @@
+---
+import type { Game } from '../../services/types';
+import { getAssetUrl } from '../../services/gameService';
+import { Icon } from 'astro-icon/components';
+
+interface Props {
+  games: Game[];
+  title?: string;
+}
+
+const { games = [], title = 'Play next' } = Astro.props;
+
+// Rich fallback cards when fewer games are published
+const fallbackGames: Game[] = [
+  {
+    id: 901,
+    title: 'Drift Hunters 3D',
+    slug: 'sunset-car-racing-game',
+    thumbnail: 'https://images.unsplash.com/photo-1511919884226-fd3cad34687c?w=360&auto=format&fit=crop&q=80',
+    category_names: 'Drifting, Car',
+  },
+  {
+    id: 902,
+    title: 'Highway Speed Racer',
+    slug: 'sunset-car-racing-game',
+    thumbnail: 'https://images.unsplash.com/photo-1503376780353-7e6692767b70?w=360&auto=format&fit=crop&q=80',
+    category_names: 'Racing, 3D',
+  },
+  {
+    id: 903,
+    title: 'Cyber Kart GP',
+    slug: 'sunset-car-racing-game',
+    thumbnail: 'https://images.unsplash.com/photo-1568605117036-5fe5e7bab0b7?w=360&auto=format&fit=crop&q=80',
+    category_names: 'Kart, Action',
+  },
+  {
+    id: 904,
+    title: 'Asphalt Burnout',
+    slug: 'sunset-car-racing-game',
+    thumbnail: 'https://images.unsplash.com/photo-1552519507-da3b142c6e3d?w=360&auto=format&fit=crop&q=80',
+    category_names: 'Racing, Speed',
+  },
+  {
+    id: 905,
+    title: 'Nitro Desert Rush',
+    slug: 'sunset-car-racing-game',
+    thumbnail: 'https://images.unsplash.com/photo-1542282088-72c9c27ed0cd?w=360&auto=format&fit=crop&q=80',
+    category_names: 'Offroad, 4x4',
+  },
+  {
+    id: 906,
+    title: 'Moto X Extreme',
+    slug: 'sunset-car-racing-game',
+    thumbnail: 'https://images.unsplash.com/photo-1558981403-c5f9899a28bc?w=360&auto=format&fit=crop&q=80',
+    category_names: 'Motorcycle',
+  },
+  {
+    id: 907,
+    title: 'Neon Horizon 2026',
+    slug: 'sunset-car-racing-game',
+    thumbnail: 'https://images.unsplash.com/photo-1508974239320-0a029497e820?w=360&auto=format&fit=crop&q=80',
+    category_names: 'Arcade, 3D',
+  },
+  {
+    id: 908,
+    title: 'Night Street Drift',
+    slug: 'sunset-car-racing-game',
+    thumbnail: 'https://images.unsplash.com/photo-1514316454349-750a7fd3da3a?w=360&auto=format&fit=crop&q=80',
+    category_names: 'Drifting, Night',
+  },
+];
+
+const displayList = games && games.length > 0 ? games : fallbackGames;
+---
+
+<aside class="cg-play-next-sidebar" aria-label="Play next games">
+  <div class="sidebar-head">
+    <h2 class="sidebar-title">{title}</h2>
+  </div>
+
+  <div class="play-next-grid">
+    {displayList.map((g) => {
+      const thumb = g.thumbnail ? getAssetUrl(g.thumbnail) : '';
+      const primaryCat = g.category_names ? g.category_names.split(',')[0].trim() : 'Game';
+
+      return (
+        <a href={`/game/${g.slug}`} class="next-card" title={`Play ${g.title}`}>
+          <div class="card-media">
+            {thumb ? (
+              <img src={thumb} alt={g.title} loading="lazy" />
+            ) : (
+              <div class="card-placeholder">
+                <Icon name="lucide:gamepad-2" class="w-6 h-6 text-slate-500" />
+              </div>
+            )}
+            
+            <div class="hover-play-veil">
+              <div class="hover-play-circle">
+                <Icon name="lucide:play" class="w-4 h-4 fill-white text-white ml-0.5" />
+              </div>
+            </div>
+          </div>
+
+          <div class="card-caption">
+            <span class="card-title" title={g.title}>{g.title}</span>
+            <span class="card-cat">{primaryCat}</span>
+          </div>
+        </a>
+      );
+    })}
+  </div>
+</aside>
+
+<style>
+  .cg-play-next-sidebar {
+    width: 100%;
+    box-sizing: border-box;
+  }
+
+  .sidebar-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12px;
+  }
+
+  .sidebar-title {
+    font-size: 1.05rem;
+    font-weight: 800;
+    color: #ffffff;
+    margin: 0;
+    letter-spacing: -0.01em;
+  }
+
+  /* Dense 2-Column Grid matching CrazyGames */
+  .play-next-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+  }
+
+  .next-card {
+    display: flex;
+    flex-direction: column;
+    text-decoration: none;
+    color: inherit;
+    min-width: 0;
+    border-radius: 9px;
+    transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  .card-media {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 16 / 10;
+    border-radius: 8px;
+    overflow: hidden;
+    background: #141622;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.35);
+    transition: border-color 0.2s, box-shadow 0.2s;
+  }
+
+  .card-media img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    transition: transform 0.25s ease;
+  }
+
+  .card-placeholder {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .hover-play-veil {
+    position: absolute;
+    inset: 0;
+    background: rgba(10, 12, 18, 0.4);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0;
+    transition: opacity 0.18s ease;
+  }
+
+  .hover-play-circle {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: #684afc;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 4px 12px rgba(104, 74, 252, 0.6);
+    transform: scale(0.8);
+    transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+
+  .next-card:hover {
+    transform: translateY(-2px);
+  }
+
+  .next-card:hover .card-media {
+    border-color: rgba(104, 74, 252, 0.5);
+    box-shadow: 0 8px 18px rgba(0, 0, 0, 0.5), 0 0 10px rgba(104, 74, 252, 0.25);
+  }
+
+  .next-card:hover .card-media img {
+    transform: scale(1.08);
+  }
+
+  .next-card:hover .hover-play-veil {
+    opacity: 1;
+  }
+
+  .next-card:hover .hover-play-circle {
+    transform: scale(1);
+  }
+
+  .card-caption {
+    padding: 6px 2px 2px;
+  }
+
+  .card-title {
+    display: block;
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: #e2e8f0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    line-height: 1.3;
+    transition: color 0.15s;
+  }
+
+  .next-card:hover .card-title {
+    color: #a5b4fc;
+  }
+
+  .card-cat {
+    display: block;
+    font-size: 0.68rem;
+    color: #64748b;
+    margin-top: 1px;
+    text-transform: capitalize;
+  }
+
+  @media (max-width: 640px) {
+    .play-next-grid {
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+    }
+  }
+</style>

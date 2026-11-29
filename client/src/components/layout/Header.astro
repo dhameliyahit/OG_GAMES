@@ -1,0 +1,390 @@
+---
+import SITE_SETTING from '../../configs/siteSettings';
+import { Icon } from 'astro-icon/components';
+
+const { colors } = SITE_SETTING;
+---
+
+<header class="cg-header">
+  <!-- Left: Sidebar Toggle + Logo -->
+  <div class="header-left">
+    <button
+      id="sidebar-toggle-btn"
+      class="menu-toggle-btn"
+      aria-label="Toggle sidebar"
+      aria-expanded="false"
+    >
+      <Icon name="lucide:align-left" class="w-5 h-5" />
+    </button>
+
+    <a href="/" class="brand-link">
+      <div class="logo-mark">
+        <Icon name="lucide:gamepad-2" class="w-5 h-5" />
+      </div>
+      <span class="brand-text">OG<br />GAMES</span>
+    </a>
+  </div>
+
+  <!-- Center: Simple Flat Pill Search -->
+  <div class="header-center">
+    <form class="search-pill" role="search">
+      <input
+        id="search-input"
+        type="text"
+        placeholder="Search games and categories"
+        autocomplete="off"
+        class="search-input"
+      />
+      <button type="submit" class="search-btn" aria-label="Search">
+        <Icon name="lucide:search" class="w-4 h-4" />
+      </button>
+    </form>
+  </div>
+
+  <!-- Right: Circular Action Buttons + Pill CTA -->
+  <div class="header-right">
+    <!-- Saved Games Button -->
+    <div class="dropdown-anchor">
+      <button id="btn-toggle-saved" class="circle-btn" title="Saved Games" aria-label="Saved Games">
+        <Icon name="lucide:bookmark" class="w-4 h-4 fill-current" />
+      </button>
+
+      <div id="saved-dropdown" class="simple-popover hidden">
+        <div class="popover-head">
+          <span>Saved Games (1)</span>
+          <button id="close-saved-btn" class="close-btn">&times;</button>
+        </div>
+        <a href="/games/sunset-rush/index.html" class="saved-item">
+          <img
+            src="https://images.unsplash.com/photo-1511919884226-fd3cad34687c?w=100&auto=format&fit=crop&q=80"
+            alt="Sunset Rush"
+          />
+          <div class="saved-info">
+            <div class="saved-title">Sunset Rush 3D</div>
+            <div class="saved-sub">3D Racing</div>
+          </div>
+          <span class="play-badge">Play</span>
+        </a>
+      </div>
+    </div>
+
+    <!-- Notifications Button with Red Count Badge -->
+    <button id="btn-toggle-notifs" class="circle-btn" title="Notifications" aria-label="Notifications">
+      <Icon name="lucide:bell" class="w-4 h-4 fill-current" />
+      <span class="red-badge">1</span>
+    </button>
+
+  </div>
+</header>
+
+<style define:vars={{
+  bgColor: colors.bg || '#13141E',
+  accentColor: colors.accent || '#D9FF66'
+}}>
+  .cg-header {
+    height: 60px;
+    background-color: rgba(19, 20, 30, 0.98);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 20px;
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    width: 100%;
+    max-width: 100vw;
+    box-sizing: border-box;
+    z-index: 100;
+    gap: 16px;
+    backdrop-filter: blur(12px);
+  }
+
+  /* Left */
+  .header-left {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-shrink: 0;
+  }
+
+  .menu-toggle-btn {
+    width: 36px;
+    height: 36px;
+    background: transparent;
+    border: none;
+    border-radius: 50%;
+    color: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+  }
+
+  .menu-toggle-btn:hover {
+    background: #282A36;
+  }
+
+  .brand-link {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    text-decoration: none;
+    color: #fff;
+  }
+
+  .logo-mark {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: #fff;
+    color: #13141E;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .brand-text {
+    font-size: 0.78rem;
+    font-weight: 900;
+    line-height: 1.05;
+    letter-spacing: 0.4px;
+    font-family: 'Space Grotesk', sans-serif;
+  }
+
+  /* Center Search */
+  .header-center {
+    flex: 1;
+    max-width: 480px;
+  }
+
+  .search-pill {
+    width: 100%;
+    height: 38px;
+    background: #282A36;
+    border-radius: 9999px;
+    display: flex;
+    align-items: center;
+    padding: 0 14px 0 16px;
+  }
+
+  .search-pill:focus-within {
+    background: #323544;
+  }
+
+  .search-input {
+    flex: 1;
+    min-width: 0;
+    background: transparent;
+    border: none;
+    outline: none;
+    color: #fff;
+    font-size: 0.85rem;
+    font-family: inherit;
+  }
+
+  .search-input::placeholder {
+    color: #9CA3AF;
+  }
+
+  .search-btn {
+    background: none;
+    border: none;
+    color: #9CA3AF;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    padding: 4px;
+  }
+
+  .search-btn:hover {
+    color: #fff;
+  }
+
+  /* Right Actions */
+  .header-right {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-shrink: 0;
+    padding-right: 6px;
+    box-sizing: border-box;
+  }
+
+  .dropdown-anchor {
+    position: relative;
+  }
+
+  .circle-btn {
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    background: #282A36;
+    border: none;
+    color: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    position: relative;
+    box-sizing: border-box;
+  }
+
+  .circle-btn:hover {
+    background: #343746;
+  }
+
+  .red-badge {
+    position: absolute;
+    top: -2px;
+    right: -2px;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    border-radius: 9999px;
+    background: #EF4444;
+    color: #fff;
+    font-size: 0.65rem;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 0 0 2px rgba(19, 20, 30, 0.98);
+  }
+
+  .cta-pill-btn {
+    height: 36px;
+    padding: 0 16px;
+    border-radius: 9999px;
+    background: var(--accentColor);
+    color: #13141E;
+    font-size: 0.84rem;
+    font-weight: 700;
+    text-decoration: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-left: 4px;
+  }
+
+  .cta-pill-btn:hover {
+    filter: brightness(1.06);
+  }
+
+  /* Simple Flat Popover */
+  .simple-popover {
+    position: absolute;
+    top: calc(100% + 8px);
+    right: 0;
+    width: 280px;
+    background: #1C1E2B;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 12px;
+    padding: 12px;
+    z-index: 100;
+  }
+
+  .simple-popover.hidden {
+    display: none;
+  }
+
+  .popover-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: #fff;
+    padding-bottom: 8px;
+    margin-bottom: 8px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  }
+
+  .close-btn {
+    background: none;
+    border: none;
+    color: #9CA3AF;
+    font-size: 1.2rem;
+    cursor: pointer;
+    line-height: 1;
+  }
+
+  .saved-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px;
+    border-radius: 8px;
+    text-decoration: none;
+  }
+
+  .saved-item:hover {
+    background: #282A36;
+  }
+
+  .saved-item img {
+    width: 40px;
+    height: 40px;
+    border-radius: 6px;
+    object-fit: cover;
+  }
+
+  .saved-info {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .saved-title {
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: #fff;
+  }
+
+  .saved-sub {
+    font-size: 0.72rem;
+    color: #9CA3AF;
+  }
+
+  .play-badge {
+    font-size: 0.72rem;
+    font-weight: 700;
+    background: var(--accentColor);
+    color: #13141E;
+    padding: 3px 10px;
+    border-radius: 9999px;
+  }
+
+  @media (max-width: 640px) {
+    .header-center {
+      max-width: 180px;
+    }
+  }
+</style>
+
+<script>
+  const savedBtn = document.getElementById('btn-toggle-saved');
+  const closeSavedBtn = document.getElementById('close-saved-btn');
+  const savedDropdown = document.getElementById('saved-dropdown');
+  const sidebarToggleBtn = document.getElementById('sidebar-toggle-btn');
+
+  savedBtn?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    savedDropdown?.classList.toggle('hidden');
+  });
+
+  closeSavedBtn?.addEventListener('click', () => {
+    savedDropdown?.classList.add('hidden');
+  });
+
+  document.addEventListener('click', (e) => {
+    if (savedDropdown && !savedDropdown.contains(e.target as Node) && e.target !== savedBtn) {
+      savedDropdown.classList.add('hidden');
+    }
+  });
+
+  // Trigger sidebar expand/collapse
+  sidebarToggleBtn?.addEventListener('click', () => {
+    window.dispatchEvent(new CustomEvent('toggle-sidebar'));
+  });
+</script>

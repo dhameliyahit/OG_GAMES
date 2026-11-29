@@ -1,0 +1,177 @@
+
+---
+import { getAssetUrl } from '../services/gameService';
+import { Icon } from 'astro-icon/components';
+
+interface Props {
+  id: string | number;
+  title: string;
+  slug: string;
+  category?: string;
+  thumbnail?: string;
+  gamePath?: string;
+  votes?: string;
+}
+
+const {
+  title,
+  slug,
+  category = 'Action',
+  thumbnail = '',
+} = Astro.props;
+
+const displayThumb = thumbnail ? getAssetUrl(thumbnail) : '';
+---
+
+<a href={`/game/${slug}`} class="game-card" title={`Play ${title}`}>
+  <div class="game-thumbnail">
+    {displayThumb ? (
+      <img src={displayThumb} alt={title} loading="lazy" />
+    ) : (
+      <div class="game-placeholder">
+        <Icon name="lucide:gamepad-2" />
+      </div>
+    )}
+
+    <!-- <div class="play-overlay">
+      <div class="play-button">
+        <Icon name="lucide:play" />
+      </div>
+    </div> -->
+  </div>
+
+  <div class="game-details">
+    <h3>{title}</h3>
+    <span class="game-cat">{category}</span>
+  </div>
+</a>
+
+<style>
+  .game-card {
+    display: block;
+    min-width: 0;
+    text-decoration: none;
+    color: inherit;
+  }
+
+  .game-thumbnail {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 16 / 10;
+    overflow: hidden;
+    border-radius: 10px;
+    background: #191b27;
+    border: 1px solid rgba(255,255,255,0.09);
+    transition: border-color 0.22s ease;
+  }
+
+  .game-thumbnail img {
+    width: 100%;
+    height: 100%;
+    display: block;
+    object-fit: cover;
+    transition: transform 0.35s ease;
+  }
+
+  .game-placeholder {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #73788b;
+    font-size: 32px;
+  }
+
+  .play-overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(9, 11, 19, 0.35);
+    opacity: 0;
+    transition: opacity 0.22s ease;
+  }
+
+  .play-button {
+    width: 46px;
+    height: 46px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background: #fff;
+    color: #171827;
+    transform: scale(0.8);
+    transition: transform 0.25s ease;
+  }
+
+  .play-button :global(svg) {
+    width: 19px;
+    height: 19px;
+    fill: currentColor;
+    margin-left: 3px;
+  }
+
+  .game-card:hover .game-thumbnail {
+    border-color: rgba(255,255,255,0.3);
+  }
+
+  .game-card:hover .game-thumbnail img {
+    transform: scale(1.055);
+  }
+
+  .game-card:hover .play-overlay {
+    opacity: 1;
+  }
+
+  .game-card:hover .play-button {
+    transform: scale(1);
+  }
+
+  .game-details {
+    padding: 9px 2px 0;
+  }
+
+  .game-details h3 {
+    margin: 0;
+    color: #f1f2f6;
+    font-size: 13.5px;
+    font-weight: 650;
+    line-height: 1.4;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    transition: color 0.2s ease;
+  }
+
+  .game-card:hover .game-details h3 {
+    color: #a99aff;
+  }
+
+  .game-cat {
+    display: block;
+    margin-top: 3px;
+    color: #85899a;
+    font-size: 11.5px;
+    font-weight: 500;
+    text-transform: capitalize;
+  }
+
+  @media (hover: none) {
+    .play-overlay {
+      display: none;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .game-thumbnail,
+    .game-thumbnail img,
+    .play-overlay,
+    .play-button,
+    .game-details h3 {
+      transition: none;
+    }
+  }
+</style>

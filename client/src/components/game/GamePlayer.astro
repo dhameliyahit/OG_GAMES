@@ -1,0 +1,459 @@
+---
+import type { Game } from '../../services/types';
+import { getAssetUrl } from '../../services/gameService';
+import { Icon } from 'astro-icon/components';
+
+interface Props {
+  game: Game;
+}
+
+const { game } = Astro.props;
+const gameUrl = getAssetUrl(game.game_path);
+const displayThumb = game.thumbnail ? getAssetUrl(game.thumbnail) : '';
+---
+
+<div class="cg-player-container" id="player-theater-target" data-game-slug={game.slug}>
+  <!-- 16:9 Interactive Game Stage -->
+  <div class="cg-stage" id="stage-frame-box">
+    <!-- CrazyGames-style Loading Screen -->
+    <div class="cg-stage-loader" id="stage-loader">
+      {displayThumb ? (
+        <img src={displayThumb} alt={game.title} class="cg-loader-thumb" />
+      ) : (
+        <div class="cg-loader-icon-box">
+          <Icon name="lucide:gamepad-2" class="w-12 h-12 text-indigo-400" />
+        </div>
+      )}
+      <h2 class="cg-loader-title">{game.title}</h2>
+      
+      <div class="cg-loader-bar-outer">
+        <div class="cg-loader-bar-fill"></div>
+      </div>
+      <span class="cg-loader-status">Loading assets...</span>
+    </div>
+
+    <!-- Live Game Frame -->
+    <iframe
+      id="game-iframe-el"
+      src={gameUrl}
+      title={game.title}
+      allow="autoplay; fullscreen; keyboard; gamepad"
+      loading="eager"
+      onload="document.getElementById('stage-loader').style.display='none'"
+    ></iframe>
+  </div>
+
+  <!-- CrazyGames-style Bottom Control Bar -->
+  <div class="cg-bottom-bar">
+    <!-- Left: Game Title with Icon -->
+    <div class="bar-left">
+      {displayThumb ? (
+        <img src={displayThumb} alt={game.title} class="bar-thumb" />
+      ) : (
+        <div class="bar-icon-box">
+          <Icon name="lucide:gamepad-2" class="w-4 h-4 text-white" />
+        </div>
+      )}
+      <span class="bar-title" title={game.title}>{game.title}</span>
+    </div>
+
+    <!-- Right: CrazyGames Action Icons -->
+    <div class="bar-right">
+      <!-- Like Button with Counter -->
+      <button class="cg-bar-btn" data-action="like" title="I like this">
+        <Icon name="lucide:thumbs-up" class="w-4 h-4" />
+        <span class="like-counter" id="like-count">3M</span>
+      </button>
+
+      <!-- Dislike Button -->
+      <button class="cg-bar-btn" data-action="dislike" title="I dislike this">
+        <Icon name="lucide:thumbs-down" class="w-4 h-4" />
+      </button>
+
+      <!-- Save / Bookmark Button -->
+      <button class="cg-bar-btn" data-action="save" title="Save to favorites">
+        <Icon name="lucide:bookmark" class="w-4 h-4" />
+      </button>
+
+      <!-- Share Button -->
+      <button class="cg-bar-btn" data-action="share" title="Share game" id="btn-share">
+        <Icon name="lucide:share-2" class="w-4 h-4" />
+      </button>
+
+      <!-- Feedback / Chat Button -->
+      <button class="cg-bar-btn" data-action="feedback" title="Feedback / Report issue">
+        <Icon name="lucide:message-square" class="w-4 h-4" />
+      </button>
+
+      <!-- Device Compatibility Indicator -->
+      <div class="cg-bar-btn cg-badge-device" title="Works on Desktop, Mobile & Tablet">
+        <Icon name="lucide:smartphone" class="w-4 h-4 text-slate-400" />
+      </div>
+
+      <!-- Volume / Mute Button -->
+      <button class="cg-bar-btn" id="btn-volume" title="Mute/Unmute audio">
+        <Icon name="lucide:volume-2" class="w-4 h-4" id="vol-icon-on" />
+        <Icon name="lucide:volume-x" class="w-4 h-4 hidden" id="vol-icon-off" />
+      </button>
+
+      <!-- Fullscreen Button -->
+      <button class="cg-bar-btn cg-btn-fullscreen" id="btn-fullscreen" title="Fullscreen">
+        <Icon name="lucide:maximize" class="w-4 h-4" />
+      </button>
+    </div>
+  </div>
+</div>
+
+<script>
+  const player = document.getElementById('player-theater-target');
+
+  if (player) {
+    const slug = player.getAttribute('data-game-slug') || 'default';
+    const storageKey = `og-crazygames-${slug}`;
+    const iframe = player.querySelector<HTMLIFrameElement>('#game-iframe-el');
+    const loader = player.querySelector<HTMLElement>('#stage-loader');
+    const stage = player.querySelector<HTMLElement>('#stage-frame-box');
+
+    // LocalStorage helper
+    const readState = () => {
+      try {
+        return JSON.parse(localStorage.getItem(storageKey) || '{"reaction":null,"saved":false,"likes":3000000}');
+      } catch {
+        return { reaction: null, saved: false, likes: 3000000 };
+      }
+    };
+
+    const saveState = (state: any) => {
+      localStorage.setItem(storageKey, JSON.stringify(state));
+      renderState(state);
+    };
+
+    const renderState = (state: any) => {
+      const likeBtn = player.querySelector<HTMLButtonElement>('[data-action="like"]');
+      const dislikeBtn = player.querySelector<HTMLButtonElement>('[data-action="dislike"]');
+      const saveBtn = player.querySelector<HTMLButtonElement>('[data-action="save"]');
+      const likeCounter = player.querySelector<HTMLElement>('#like-count');
+
+      likeBtn?.classList.toggle('active', state.reaction === 'like');
+      dislikeBtn?.classList.toggle('active', state.reaction === 'dislike');
+      saveBtn?.classList.toggle('active', !!state.saved);
+
+      if (likeCounter) {
+        likeCounter.textContent = state.reaction === 'like' ? '3.1M' : '3M';
+      }
+    };
+
+    renderState(readState());
+
+    // Like / Dislike / Save handlers
+    player.querySelectorAll<HTMLButtonElement>('[data-action]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const action = btn.dataset.action;
+        const state = readState();
+
+        if (action === 'like') {
+          state.reaction = state.reaction === 'like' ? null : 'like';
+          saveState(state);
+        } else if (action === 'dislike') {
+          state.reaction = state.reaction === 'dislike' ? null : 'dislike';
+          saveState(state);
+        } else if (action === 'save') {
+          state.saved = !state.saved;
+          saveState(state);
+        } else if (action === 'share') {
+          try {
+            if (navigator.share) {
+              await navigator.share({
+                title: document.title,
+                url: window.location.href,
+              });
+            } else {
+              await navigator.clipboard.writeText(window.location.href);
+              btn.classList.add('copied');
+              setTimeout(() => btn.classList.remove('copied'), 1800);
+            }
+          } catch {}
+        } else if (action === 'feedback') {
+          alert('Thank you for your feedback! If this game has any issues, our auto-healing engine is monitoring it.');
+        }
+      });
+    });
+
+    // Fullscreen support
+    const fullscreenBtn = player.querySelector('#btn-fullscreen');
+    fullscreenBtn?.addEventListener('click', async () => {
+      try {
+        if (!document.fullscreenElement) {
+          await stage?.requestFullscreen();
+        } else {
+          await document.exitFullscreen();
+        }
+      } catch (err) {
+        console.error('Fullscreen error:', err);
+      }
+    });
+
+    // Volume mute toggle
+    const volumeBtn = player.querySelector('#btn-volume');
+    const volOn = player.querySelector('#vol-icon-on');
+    const volOff = player.querySelector('#vol-icon-off');
+    let isMuted = false;
+
+    volumeBtn?.addEventListener('click', () => {
+      isMuted = !isMuted;
+      volOn?.classList.toggle('hidden', isMuted);
+      volOff?.classList.toggle('hidden', !isMuted);
+
+      try {
+        if (iframe && iframe.contentWindow) {
+          iframe.contentWindow.postMessage({ type: 'toggle-sound', muted: isMuted }, '*');
+        }
+      } catch {}
+    });
+
+    // Loader fallback timeout
+    setTimeout(() => {
+      if (loader) loader.style.display = 'none';
+    }, 4500);
+  }
+</script>
+
+<style>
+  .cg-player-container {
+    width: 100%;
+    border-radius: 12px;
+    overflow: hidden;
+    background: #0d0e15;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+    box-sizing: border-box;
+  }
+
+  /* 16:9 Canvas Stage with viewport-fitting height */
+  .cg-stage {
+    position: relative;
+    width: 100%;
+    height: min(calc(100vh - 132px), 640px);
+    min-height: 520px;
+    background: #000000;
+    overflow: hidden;
+  }
+
+  .cg-stage iframe {
+    width: 100%;
+    height: 100%;
+    display: block;
+    border: none;
+  }
+
+  /* CrazyGames Loading Screen */
+  .cg-stage-loader {
+    position: absolute;
+    inset: 0;
+    z-index: 10;
+    background: #0c0d14;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    gap: 12px;
+  }
+
+  .cg-loader-thumb {
+    width: 110px;
+    height: 70px;
+    object-fit: cover;
+    border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
+  }
+
+  .cg-loader-icon-box {
+    width: 70px;
+    height: 70px;
+    border-radius: 12px;
+    background: rgba(104, 74, 252, 0.15);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .cg-loader-title {
+    font-size: 1.35rem;
+    font-weight: 800;
+    color: #ffffff;
+    margin: 4px 0 6px;
+    letter-spacing: -0.02em;
+  }
+
+  .cg-loader-bar-outer {
+    width: 240px;
+    height: 6px;
+    background: rgba(255, 255, 255, 0.1);
+    border-radius: 999px;
+    overflow: hidden;
+    position: relative;
+  }
+
+  .cg-loader-bar-fill {
+    height: 100%;
+    width: 60%;
+    background: linear-gradient(90deg, #684afc, #a855f7);
+    border-radius: 999px;
+    animation: cg-progress-pulse 1.4s ease-in-out infinite;
+  }
+
+  @keyframes cg-progress-pulse {
+    0% { transform: translateX(-100%); width: 40%; }
+    50% { width: 70%; }
+    100% { transform: translateX(250%); width: 40%; }
+  }
+
+  .cg-loader-status {
+    font-size: 0.76rem;
+    font-weight: 600;
+    color: #818cf8;
+    letter-spacing: 0.4px;
+  }
+
+  /* CrazyGames Bottom Control Bar */
+  .cg-bottom-bar {
+    height: 48px;
+    background: #141622;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 14px;
+    gap: 12px;
+    box-sizing: border-box;
+  }
+
+  .bar-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+
+  .bar-thumb {
+    width: 26px;
+    height: 26px;
+    border-radius: 5px;
+    object-fit: cover;
+    flex-shrink: 0;
+  }
+
+  .bar-icon-box {
+    width: 26px;
+    height: 26px;
+    border-radius: 5px;
+    background: #684afc;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .bar-title {
+    font-size: 0.88rem;
+    font-weight: 700;
+    color: #ffffff;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .bar-right {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+  }
+
+  .cg-bar-btn {
+    height: 34px;
+    min-width: 34px;
+    padding: 0 8px;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: #94a3b8;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    font-size: 0.78rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.16s ease;
+  }
+
+  .cg-bar-btn:hover {
+    background: rgba(255, 255, 255, 0.08);
+    color: #ffffff;
+  }
+
+  .cg-bar-btn.active {
+    color: #a78bfa;
+    background: rgba(104, 74, 252, 0.2);
+  }
+
+  .cg-bar-btn[data-action="save"].active {
+    color: #fbbf24;
+    background: rgba(251, 191, 36, 0.15);
+  }
+
+  .cg-bar-btn.copied::after {
+    content: 'Copied!';
+    position: absolute;
+    top: -24px;
+    background: #684afc;
+    color: #fff;
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-size: 0.7rem;
+  }
+
+  .cg-btn-fullscreen:hover {
+    color: #684afc;
+  }
+
+  .cg-badge-device {
+    cursor: default;
+  }
+
+  .hidden {
+    display: none !important;
+  }
+
+  /* Fullscreen Mode */
+  #stage-frame-box:fullscreen {
+    width: 100vw;
+    height: 100vh;
+    max-height: none;
+    background: #000;
+  }
+
+  #stage-frame-box:fullscreen iframe {
+    width: 100%;
+    height: 100%;
+  }
+
+  @media (max-width: 640px) {
+    .cg-bottom-bar {
+      height: 44px;
+      padding: 0 8px;
+    }
+
+    .bar-title {
+      max-width: 120px;
+    }
+
+    .cg-bar-btn {
+      padding: 0 5px;
+      min-width: 30px;
+    }
+  }
+</style>

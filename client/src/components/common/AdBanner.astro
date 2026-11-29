@@ -1,0 +1,61 @@
+---
+interface Props {
+  slotId?: string;
+  format?: 'horizontal' | 'rectangle' | 'leaderboard';
+}
+
+const { slotId = 'default-ad', format = 'horizontal' } = Astro.props;
+---
+
+<div class={`ad-placement-box ad-${format}`} data-ad-slot={slotId}>
+  <div class="ad-inner-content">
+    <span class="ad-tag">ADVERTISEMENT</span>
+    <p class="ad-note">Google AdSense Partner Placement</p>
+  </div>
+</div>
+
+<style>
+  .ad-placement-box {
+    background: #11131b;
+    border: 1px dashed rgba(255, 255, 255, 0.08);
+    border-radius: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    overflow: hidden;
+    margin: 20px 0;
+  }
+
+  .ad-horizontal {
+    width: 100%;
+    min-height: 90px;
+    padding: 12px;
+  }
+
+  .ad-rectangle {
+    width: 100%;
+    min-height: 250px;
+    padding: 20px;
+  }
+
+  .ad-leaderboard {
+    width: 100%;
+    min-height: 90px;
+  }
+
+  .ad-tag {
+    font-size: 0.65rem;
+    font-weight: 800;
+    letter-spacing: 1px;
+    color: #475569;
+    display: block;
+    margin-bottom: 4px;
+  }
+
+  .ad-note {
+    font-size: 0.8rem;
+    color: #334155;
+    margin: 0;
+  }
+</style>

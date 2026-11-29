@@ -1,0 +1,164 @@
+---
+import SITE_SETTING from '../configs/siteSettings';
+import Header from '../components/layout/Header.astro';
+import Sidebar from '../components/layout/Sidebar.astro';
+
+interface Props {
+  title?: string;
+  description?: string;
+}
+
+const {
+  title = `${SITE_SETTING.siteTitle} - Premium Free Web Games`,
+  description = "Play high performance free web browser games on OG Games with instant play and smooth 3D visuals.",
+} = Astro.props;
+
+const { colors } = SITE_SETTING;
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="generator" content={Astro.generator} />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+
+    <!-- Google Fonts: Plus Jakarta Sans & Space Grotesk -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700;800&display=swap"
+      rel="stylesheet"
+    />
+
+    <style is:global define:vars={{
+      bgColor: colors.bg,
+      textColor: colors.text,
+      borderCol: colors.border,
+      primaryColor: colors.primary,
+      accentColor: colors.accent
+    }}>
+      *, *::before, *::after {
+        box-sizing: border-box;
+      }
+      
+      html, body {
+        margin: 0;
+        padding: 0;
+        background-color: var(--bgColor);
+        color: var(--textColor);
+        font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+        min-height: 100vh;
+        width: 100%;
+        max-width: 100vw;
+        overflow-x: hidden;
+      }
+
+      h1, h2, h3, .font-display {
+        font-family: 'Space Grotesk', 'Plus Jakarta Sans', sans-serif;
+      }
+
+      /* Premium Slim Scrollbar */
+      ::-webkit-scrollbar {
+        width: 6px;
+        height: 6px;
+      }
+      ::-webkit-scrollbar-track {
+        background: #0b0d13;
+      }
+      ::-webkit-scrollbar-thumb {
+        background: #232738;
+        border-radius: 4px;
+      }
+      ::-webkit-scrollbar-thumb:hover {
+        background: var(--primaryColor);
+      }
+
+      .app-layout {
+        display: flex;
+        flex-direction: column;
+        min-height: 100vh;
+        width: 100%;
+        max-width: 100vw;
+        overflow-x: hidden;
+        position: relative;
+      }
+
+      /* Ambient Neon Lighting in Background */
+      .ambient-glow-1 {
+        position: fixed;
+        top: -120px;
+        left: 20%;
+        width: 500px;
+        height: 500px;
+        background: radial-gradient(circle, rgba(104, 74, 252, 0.12) 0%, rgba(0,0,0,0) 70%);
+        pointer-events: none;
+        z-index: 0;
+      }
+
+      .ambient-glow-2 {
+        position: fixed;
+        bottom: 5%;
+        right: 5%;
+        width: 450px;
+        height: 450px;
+        background: radial-gradient(circle, rgba(227, 255, 174, 0.05) 0%, rgba(0,0,0,0) 70%);
+        pointer-events: none;
+        z-index: 0;
+      }
+
+      .app-body {
+        display: flex;
+        flex: 1;
+        width: 100%;
+        max-width: 100vw;
+        overflow-x: hidden;
+        margin-top: 60px;
+        position: relative;
+        z-index: 1;
+      }
+
+      .app-main {
+        flex: 1;
+        min-width: 0;
+        margin-left: 60px;
+        padding: 20px 24px 40px;
+        width: calc(100% - 60px);
+        max-width: 100%;
+        box-sizing: border-box;
+        transition: margin-left 0.2s ease;
+      }
+
+      @media (max-width: 768px) {
+        .app-main {
+          margin-left: 0;
+          width: 100%;
+          padding: 16px 14px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="app-layout">
+      <!-- Ambient Lighting -->
+      <div class="ambient-glow-1"></div>
+      <div class="ambient-glow-2"></div>
+
+      <!-- Header matching Image 1 -->
+      <Header />
+
+      <div class="app-body">
+        <!-- Sidebar matching Image 2 -->
+        <Sidebar />
+
+        <!-- Main Content Area -->
+        <main class="app-main">
+          <slot />
+        </main>
+      </div>
+    </div>
+  </body>
+</html>

@@ -1,0 +1,15 @@
+{
+  "name": "oggames",
+  "version": "1.0.0",
+  "description": "Full-Stack Web Gaming Platform (CrazyGames / Poki style)",
+  "private": true,
+  "scripts": {
+    "start": "node server/src/server.js",
+    "server": "npm --prefix server run dev",
+    "client": "npm --prefix client run dev",
+    "admin": "npm --prefix admin run dev",
+    "build:admin": "npm --prefix admin run build",
+    "build:client": "npm --prefix client run build",
+    "build": "npm run build:admin && npm run build:client"
+  }
+}

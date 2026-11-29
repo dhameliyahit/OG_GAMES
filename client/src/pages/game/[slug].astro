@@ -1,0 +1,131 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import GamePlayer from '../../components/game/GamePlayer.astro';
+import GameInfo from '../../components/game/GameInfo.astro';
+import PlayNextSidebar from '../../components/game/PlayNextSidebar.astro';
+import AdBanner from '../../components/common/AdBanner.astro';
+import { 
+  fetchPublishedGames, 
+  fetchGameBySlug, 
+  fetchRelatedGames 
+} from '../../services/gameService';
+import type { Game } from '../../services/types';
+
+export async function getStaticPaths() {
+  const games = await fetchPublishedGames();
+  if (games.length > 0) {
+    return games.map((game) => ({
+      params: { slug: game.slug },
+      props: { initialGame: game },
+    }));
+  }
+  // Fallback route so build always succeeds even when database is empty
+  return [{ params: { slug: 'play' }, props: { initialGame: null } }];
+}
+
+interface Props {
+  initialGame?: Game | null;
+}
+
+const { slug } = Astro.params;
+const { initialGame } = Astro.props;
+
+// Use pre-fetched game from getStaticPaths or fetch dynamically
+const game: Game | null = initialGame || (slug ? await fetchGameBySlug(slug) : null);
+
+if (!game) {
+  return Astro.redirect('/');
+}
+
+// Fetch recommendations and published games for the CrazyGames "Play next" 2-column sidebar
+const [allPublished, relatedGames] = await Promise.all([
+  fetchPublishedGames(),
+  fetchRelatedGames(game.slug, 24),
+]);
+
+// Ensure the sidebar has plenty of games to browse
+const sidebarGames = relatedGames.length >= 8
+  ? relatedGames
+  : [
+      ...relatedGames,
+      ...allPublished.filter(
+        (g) => g.slug !== game.slug && !relatedGames.some((r) => r.slug === g.slug)
+      ),
+    ].slice(0, 24);
+---
+
+<Layout 
+  title={`${game.title} - Play Free Online on OG Games`}
+  description={game.description || `Play ${game.title} online for free. Instant HTML5 browser game with full screen mode.`}
+>
+  <div class="cg-play-page-layout">
+    <!-- Left Column: Main Game Experience -->
+    <main class="cg-main-column">
+      <!-- 1. CrazyGames-style 16:9 Stage & Bottom Control Bar -->
+      <GamePlayer game={game} />
+
+      <!-- 2. Ad Banner Slot -->
+      <div class="cg-ad-wrapper">
+        <AdBanner format="horizontal" slotId="game-player-bottom" />
+      </div>
+
+      <!-- 3. CrazyGames-style Breadcrumbs, Meta Table, Tags, Description, Controls -->
+      <GameInfo game={game} />
+    </main>
+
+    <!-- Right Column: CrazyGames "Play next" 2-Column Sidebar Grid -->
+    <div class="cg-sidebar-column">
+      <PlayNextSidebar games={sidebarGames} title="Play next" />
+    </div>
+  </div>
+</Layout>
+
+<style>
+  .cg-play-page-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 340px;
+    gap: 24px;
+    width: 100%;
+    max-width: 100%;
+    padding: 4px 0 60px;
+    box-sizing: border-box;
+    align-items: start;
+  }
+
+  .cg-main-column {
+    min-width: 0;
+    width: 100%;
+    box-sizing: border-box;
+  }
+
+  .cg-ad-wrapper {
+    margin: 16px 0;
+    width: 100%;
+  }
+
+  .cg-sidebar-column {
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    position: sticky;
+    top: 76px;
+  }
+
+  @media (max-width: 1200px) {
+    .cg-play-page-layout {
+      grid-template-columns: minmax(0, 1fr) 280px;
+      gap: 18px;
+    }
+  }
+
+  @media (max-width: 960px) {
+    .cg-play-page-layout {
+      grid-template-columns: 1fr;
+      gap: 28px;
+    }
+
+    .cg-sidebar-column {
+      position: static;
+    }
+  }
+</style>

@@ -1,0 +1,178 @@
+---
+import SITE_SETTING from '../../configs/siteSettings';
+import { Icon } from 'astro-icon/components';
+
+const { colors, sidebarNav, sidebarCategories } = SITE_SETTING;
+---
+
+<aside id="sidebar-root" class="cg-sidebar">
+  <nav class="sidebar-scroll">
+    <!-- Top Section (Home, Recently Played, etc.) -->
+    <div class="nav-group">
+      {sidebarNav.map((item) => (
+        <a
+          href={item.href}
+          class={`nav-row ${item.active ? 'active' : ''}`}
+          title={item.name}
+        >
+          <span class="nav-icon">
+            <Icon name={item.icon} class="w-[18px] h-[18px]" />
+          </span>
+          <span class="nav-label">{item.name}</span>
+        </a>
+      ))}
+    </div>
+
+    <hr class="nav-sep" />
+
+    <!-- Categories Section (Action, Adventure, Arcade, etc.) -->
+    <div class="nav-group">
+      {sidebarCategories.map((cat) => (
+        <a
+          href={cat.href}
+          class="nav-row"
+          title={cat.name}
+        >
+          <span class="nav-icon">
+            <Icon name={cat.icon} class="w-[18px] h-[18px]" />
+          </span>
+          <span class="nav-label">{cat.name}</span>
+        </a>
+      ))}
+    </div>
+  </nav>
+</aside>
+
+<style define:vars={{
+  bgColor: colors.bg || '#13141E',
+  accentColor: colors.accent || '#D9FF66'
+}}>
+  .cg-sidebar {
+    width: 60px;
+    height: calc(100vh - 60px);
+    background-color: rgba(19, 20, 30, 0.98);
+    border-right: 1px solid rgba(255, 255, 255, 0.07);
+    position: fixed;
+    top: 60px;
+    left: 0;
+    bottom: 0;
+    flex-shrink: 0;
+    overflow: hidden;
+    box-sizing: border-box;
+    transition: width 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    z-index: 90;
+    backdrop-filter: blur(12px);
+  }
+
+  /* Expand on hover OR when toggled via top-left hamburger button */
+  .cg-sidebar:hover,
+  .cg-sidebar.expanded {
+    width: 210px;
+  }
+
+  .sidebar-scroll {
+    height: 100%;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 10px 8px;
+  }
+
+  .sidebar-scroll::-webkit-scrollbar {
+    width: 4px;
+  }
+  .sidebar-scroll::-webkit-scrollbar-thumb {
+    background: #282A36;
+    border-radius: 4px;
+  }
+
+  .nav-group {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .nav-row {
+    height: 38px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 0 11px;
+    border-radius: 8px;
+    text-decoration: none;
+    color: #E5E7EB;
+    white-space: nowrap;
+  }
+
+  .nav-row:hover {
+    background: #222431;
+    color: #fff;
+  }
+
+  .nav-icon {
+    width: 20px;
+    height: 20px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    color: #8A7AF8; /* Soft purple/periwinkle icons from screenshot */
+  }
+
+  .nav-row:hover .nav-icon {
+    color: #A79BFF;
+  }
+
+  /* Active item: simple lime-green icon + bold white label (no box/glow) */
+  .nav-row.active {
+    color: #fff;
+    font-weight: 700;
+  }
+
+  .nav-row.active .nav-icon {
+    color: var(--accentColor);
+  }
+
+  .nav-label {
+    font-size: 0.84rem;
+    font-weight: 500;
+    opacity: 0;
+    transition: opacity 0.15s ease;
+  }
+
+  .nav-row.active .nav-label {
+    font-weight: 700;
+  }
+
+  .cg-sidebar:hover .nav-label,
+  .cg-sidebar.expanded .nav-label {
+    opacity: 1;
+  }
+
+  .nav-sep {
+    border: none;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    margin: 8px 10px;
+  }
+
+  @media (max-width: 768px) {
+    .cg-sidebar {
+      position: fixed;
+      left: 0;
+      width: 0;
+      border-right: none;
+    }
+
+    .cg-sidebar.expanded {
+      width: 220px;
+      border-right: 1px solid rgba(255, 255, 255, 0.08);
+    }
+  }
+</style>
+
+<script>
+  const sidebar = document.getElementById('sidebar-root');
+
+  window.addEventListener('toggle-sidebar', () => {
+    sidebar?.classList.toggle('expanded');
+  });
+</script>

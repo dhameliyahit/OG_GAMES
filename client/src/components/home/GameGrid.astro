@@ -1,0 +1,166 @@
+
+---
+import type { Game } from '../../services/types';
+import GameCard from '../GameCard.astro';
+import { Icon } from 'astro-icon/components';
+
+interface Props {
+  games: Game[];
+  title?: string;
+}
+
+const { games = [], title = 'All Games' } = Astro.props;
+---
+
+<section id="games-grid" class="games-container">
+  <div class="grid-header-row">
+    <div class="header-title-box">
+      <div class="title-indicator"></div>
+      <h2 class="grid-title">{title}</h2>
+      <span class="grid-count">{games.length}</span>
+    </div>
+
+    <span class="grid-subtitle">Explore and play your favourites</span>
+  </div>
+
+  {games.length === 0 ? (
+    <div class="empty-box">
+      <Icon name="lucide:gamepad-2" class="empty-icon" />
+      <h3 class="empty-title">No games available</h3>
+      <p class="empty-desc">New games will appear here soon. Stay tuned!</p>
+    </div>
+  ) : (
+    <div class="minimal-grid">
+      {games.map((game) => {
+        const primaryCategory = game.category_names
+          ? game.category_names.split(',')[0].trim()
+          : 'Action';
+
+        return (
+          <GameCard
+            id={game.id}
+            title={game.title}
+            slug={game.slug}
+            category={primaryCategory}
+            thumbnail={game.thumbnail}
+            gamePath={game.game_path}
+          />
+        );
+      })}
+    </div>
+  )}
+</section>
+
+<style>
+  .games-container {
+    width: 100%;
+  }
+
+  .grid-header-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 20px;
+    padding-bottom: 14px;
+    border-bottom: 1px solid rgba(255,255,255,0.08);
+  }
+
+  .header-title-box {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+  }
+
+  .title-indicator {
+    width: 4px;
+    height: 23px;
+    background: #8065ff;
+    border-radius: 4px;
+  }
+
+  .grid-title {
+    font-size: 1.3rem;
+    font-weight: 750;
+    color: #fff;
+    margin: 0;
+    letter-spacing: -0.4px;
+  }
+
+  .grid-count {
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: #a99aff;
+    background: rgba(128,101,255,0.12);
+    border: 1px solid rgba(128,101,255,0.2);
+    border-radius: 20px;
+    padding: 3px 9px;
+  }
+
+  .grid-subtitle {
+    font-size: 0.78rem;
+    color: #85899a;
+  }
+
+  .minimal-grid {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 18px;
+  }
+
+  .empty-box {
+    text-align: center;
+    padding: 55px 20px;
+    background: #141622;
+    border: 1px solid rgba(255,255,255,0.07);
+    border-radius: 14px;
+  }
+
+  .empty-icon {
+    width: 38px;
+    height: 38px;
+    color: #8065ff;
+    margin-bottom: 12px;
+  }
+
+  .empty-title {
+    font-size: 1.05rem;
+    color: #fff;
+    margin: 0 0 6px;
+    font-weight: 700;
+  }
+
+  .empty-desc {
+    color: #85899a;
+    font-size: 0.85rem;
+    margin: 0;
+  }
+
+  @media (max-width: 1100px) {
+    .minimal-grid {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+  }
+
+  @media (max-width: 800px) {
+    .minimal-grid {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+    }
+  }
+
+  @media (max-width: 550px) {
+    .minimal-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .grid-subtitle {
+      display: none;
+    }
+
+    .grid-title {
+      font-size: 1.15rem;
+    }
+  }
+</style>
