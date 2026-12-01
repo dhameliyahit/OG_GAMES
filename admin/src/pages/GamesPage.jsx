@@ -24,6 +24,9 @@ import {
   BsListUl,
   BsSearch,
   BsPlayFill,
+  BsShieldCheck,
+  BsExclamationTriangleFill,
+  BsWrenchAdjustableCircleFill,
 } from 'react-icons/bs';
 import {
   getGames,
@@ -32,6 +35,10 @@ import {
   uploadGame,
   updateGame,
   updateGameStatus,
+  healGame,
+  verifyGame,
+  getIssues,
+  updateIssue,
   deleteGame,
   getBackendUrl,
 } from '../services/api';
@@ -93,6 +100,83 @@ const statusBadge = (status) => {
   return <Badge bg="dark">{status}</Badge>;
 };
 
+const formatSizeKb = (kb, sourceType) => {
+  if (sourceType === 'embed') return '0 MB CDN';
+  const num = Number(kb || 0);
+  if (num >= 1024) return `${(num / 1024).toFixed(1)} MB`;
+  return `${num} KB`;
+};
+
+const renderVerifyBadge = (game, onInspect) => {
+  const v = game.verification_status || 'pending';
+  if (v === 'verified') {
+    return (
+      <Badge bg="success" role="button" onClick={() => onInspect(game)} title="Passed automated verification checks">
+        Auto-Verified ✓
+      </Badge>
+    );
+  }
+  if (v === 'failed') {
+    return (
+      <Badge bg="danger" role="button" onClick={() => onInspect(game)} title="Failed automated verification check">
+        Verify Failed ✗
+      </Badge>
+    );
+  }
+  if (v === 'warning') {
+    return (
+      <Badge bg="warning" text="dark" role="button" onClick={() => onInspect(game)} title="Verification warnings">
+        Verify Warn
+      </Badge>
+    );
+  }
+  return null;
+};
+
+const renderHealthBadge = (game, onInspect) => {
+  const openCount = Number(game.open_issues_count || 0);
+  const fixedCount = Number(game.fixed_issues_count || 0);
+  if (openCount > 0 || game.health_status === 'needs_fix') {
+    return (
+      <Badge
+        bg="danger"
+        role="button"
+        onClick={() => onInspect(game)}
+        className="d-inline-flex align-items-center gap-1"
+        title="Click to inspect issues and fixes"
+      >
+        <BsExclamationTriangleFill size={10} /> Needs Fix ({openCount || 1})
+      </Badge>
+    );
+  }
+  if (fixedCount > 0 || game.health_status === 'healed') {
+    return (
+      <Badge
+        bg="info"
+        text="dark"
+        role="button"
+        onClick={() => onInspect(game)}
+        className="d-inline-flex align-items-center gap-1"
+        title="Click to inspect auto-healed fixes"
+      >
+        <BsShieldCheck size={11} /> Healed ({fixedCount})
+      </Badge>
+    );
+  }
+  return (
+    <Badge
+      bg="light"
+      text="success"
+      role="button"
+      onClick={() => onInspect(game)}
+      className="border border-success-subtle d-inline-flex align-items-center gap-1"
+      title="Click to scan or view diagnostics"
+    >
+      <BsShieldCheck size={11} /> Healthy
+    </Badge>
+  );
+};
+
 const GamesPage = () => {
   const [games, setGames] = useState([]);
   const [categories, setCategories] = useState([]);
@@ -130,6 +214,59 @@ const GamesPage = () => {
 
   // Play/Test Modal State
   const [testingGame, setTestingGame] = useState(null);
+
+  // Per-Game Diagnostics / Issues Modal State
+  const [inspectGame, setInspectGame] = useState(null);
+  const [inspectIssues, setInspectIssues] = useState([]);
+  const [inspectLoading, setInspectLoading] = useState(false);
+  const [healingGameId, setHealingGameId] = useState(null);
+
+  const openDiagnostics = async (game) => {
+    setInspectGame(game);
+    setInspectLoading(true);
+    try {
+      const res = await getIssues({ gameId: game.id });
+      setInspectIssues(res.issues || []);
+    } catch {
+      setInspectIssues([]);
+    } finally {
+      setInspectLoading(false);
+    }
+  };
+
+  const handleHealGame = async (game) => {
+    try {
+      setHealingGameId(game.id);
+      const res = await healGame(game.id);
+      notify(res.message || 'Scan & Auto-Heal completed.', 'info');
+      await fetchData();
+      if (res.game && testingGame?.id === game.id) {
+        setTestingGame(res.game);
+      }
+      if (res.game && inspectGame?.id === game.id) {
+        setInspectGame(res.game);
+        const iss = await getIssues({ gameId: game.id });
+        setInspectIssues(iss.issues || []);
+      }
+    } catch (err) {
+      notify('Heal failed: ' + (err.response?.data?.message || err.message), 'danger');
+    } finally {
+      setHealingGameId(null);
+    }
+  };
+
+  const handleResolveIssue = async (issueId) => {
+    try {
+      await updateIssue(issueId, { status: 'resolved' });
+      if (inspectGame) {
+        const iss = await getIssues({ gameId: inspectGame.id });
+        setInspectIssues(iss.issues || []);
+      }
+      await fetchData();
+    } catch (err) {
+      notify('Failed to resolve issue: ' + err.message, 'danger');
+    }
+  };
 
   const notify = (text, variant = 'success') => {
     setToastMsg({ text, variant });
@@ -458,14 +595,16 @@ const GamesPage = () => {
                         <BsController size={40} />
                       </div>
                     )}
-                    <div className="position-absolute top-0 start-0 p-2 d-flex gap-1">
+                    <div className="position-absolute top-0 start-0 p-2 d-flex flex-wrap gap-1">
                       {statusBadge(game.status)}
+                      {renderVerifyBadge(game, openDiagnostics)}
+                      {renderHealthBadge(game, openDiagnostics)}
                       {Boolean(game.is_featured) && (
                         <Badge bg="dark" className="text-warning"><BsStarFill size={10} /></Badge>
                       )}
                     </div>
                     <Badge bg="dark" className="position-absolute top-0 end-0 m-2 text-uppercase opacity-75">
-                      {game.source_type || 'zip'}
+                      {game.source_type || 'zip'} · {formatSizeKb(game.size_kb, game.source_type)}
                     </Badge>
                   </div>
 
@@ -606,7 +745,13 @@ const GamesPage = () => {
                           )}
                         </div>
                       </td>
-                      <td>{statusBadge(game.status)}</td>
+                      <td>
+                        <div className="d-flex flex-column align-items-start gap-1">
+                          {statusBadge(game.status)}
+                          {renderVerifyBadge(game, openDiagnostics)}
+                          {renderHealthBadge(game, openDiagnostics)}
+                        </div>
+                      </td>
                       <td>
                         <small className="text-muted">
                           {game.plays_count || 0} plays · {game.likes_count || 0} likes
@@ -831,6 +976,17 @@ const GamesPage = () => {
             </Button>
           </div>
           <div className="d-flex gap-2">
+            {testingGame && (
+              <Button
+                variant="outline-primary"
+                size="sm"
+                disabled={healingGameId === testingGame.id}
+                onClick={() => handleHealGame(testingGame)}
+              >
+                <BsWrenchAdjustableCircleFill className="me-1" />
+                {healingGameId === testingGame.id ? 'Healing...' : 'Scan & Auto-Heal'}
+              </Button>
+            )}
             {testingGame?.status !== 'published' && (
               <Button
                 variant="success"
@@ -847,6 +1003,121 @@ const GamesPage = () => {
               Close
             </Button>
           </div>
+        </Modal.Footer>
+      </Modal>
+
+      {/* GAME DIAGNOSTICS & AUTO-HEAL MODAL */}
+      <Modal show={!!inspectGame} onHide={() => setInspectGame(null)} centered size="lg">
+        <Modal.Header closeButton>
+          <Modal.Title className="h5 fw-bold d-flex align-items-center gap-2">
+            Diagnostics: {inspectGame?.title}
+            {inspectGame && renderHealthBadge(inspectGame, () => {})}
+          </Modal.Title>
+        </Modal.Header>
+        <Modal.Body className="p-4">
+          <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 p-2 px-3 bg-light rounded border">
+            <div className="small text-muted text-break">
+              Entry Path: <code>{inspectGame?.game_path}</code> · Storage: <strong>{formatSizeKb(inspectGame?.size_kb, inspectGame?.source_type)}</strong>
+            </div>
+            {inspectGame && (
+              <div className="d-flex gap-2">
+                <Button
+                  size="sm"
+                  variant="outline-success"
+                  disabled={healingGameId === inspectGame.id}
+                  onClick={async () => {
+                    setHealingGameId(inspectGame.id);
+                    try {
+                      const res = await verifyGame(inspectGame.id);
+                      notify(res.message, res.verification_status === 'failed' ? 'warning' : 'success');
+                      await fetchData();
+                      if (res.game) setInspectGame(res.game);
+                      const iss = await getIssues({ gameId: inspectGame.id });
+                      setInspectIssues(iss.issues || []);
+                    } finally {
+                      setHealingGameId(null);
+                    }
+                  }}
+                >
+                  Re-Verify
+                </Button>
+                <Button
+                  size="sm"
+                  variant="primary"
+                  disabled={healingGameId === inspectGame.id}
+                  onClick={() => handleHealGame(inspectGame)}
+                  className="text-nowrap"
+                >
+                  <BsWrenchAdjustableCircleFill className="me-1" />
+                  {healingGameId === inspectGame.id ? 'Scanning...' : 'Scan & Auto-Heal'}
+                </Button>
+              </div>
+            )}
+          </div>
+
+          {/* Automated Pre-Test Verification Checklist */}
+          {(() => {
+            let checks = [];
+            try { checks = JSON.parse(inspectGame?.verification_notes || '[]'); } catch {}
+            if (!Array.isArray(checks) || checks.length === 0) return null;
+            return (
+              <Card className="p-3 mb-3 border bg-light">
+                <div className="fw-bold small text-uppercase text-secondary mb-2">
+                  Automated Pre-Test Verification Checklist
+                </div>
+                <div className="d-flex flex-column gap-1">
+                  {checks.map((c, idx) => (
+                    <div key={idx} className="small d-flex justify-content-between align-items-center">
+                      <span>
+                        <strong className={c.passed ? 'text-success' : 'text-danger'}>
+                          {c.passed ? '✓' : '✗'} {c.name}
+                        </strong>
+                      </span>
+                      <span className="text-muted text-end ms-2">{c.detail}</span>
+                    </div>
+                  ))}
+                </div>
+              </Card>
+            );
+          })()}
+
+          {inspectLoading ? (
+            <div className="text-center py-4"><Spinner animation="border" size="sm" /></div>
+          ) : inspectIssues.length === 0 ? (
+            <Alert variant="success" className="mb-0">
+              No errors or missing assets logged for this game. Click <strong>Scan &amp; Auto-Heal</strong> above to audit HTML &amp; local files anytime.
+            </Alert>
+          ) : (
+            <div className="d-flex flex-column gap-2">
+              {inspectIssues.map((iss) => (
+                <Card key={iss.id} className="p-3 border">
+                  <div className="d-flex justify-content-between align-items-center mb-1">
+                    <div className="d-flex gap-1 align-items-center">
+                      <Badge bg={iss.status === 'auto_fixed' ? 'info' : iss.status === 'resolved' ? 'success' : 'danger'} text={iss.status === 'auto_fixed' ? 'dark' : undefined}>
+                        {iss.status}
+                      </Badge>
+                      <Badge bg="light" text="dark" className="border">{iss.issue_type}</Badge>
+                      <Badge bg="light" text="secondary" className="border">{iss.source}</Badge>
+                      {iss.occurrences > 1 && <Badge bg="warning" text="dark">{iss.occurrences}x</Badge>}
+                    </div>
+                    {iss.status === 'open' && (
+                      <Button size="sm" variant="outline-success" onClick={() => handleResolveIssue(iss.id)}>
+                        Mark Resolved
+                      </Button>
+                    )}
+                  </div>
+                  <div className="fw-semibold small">{iss.message}</div>
+                  {iss.asset_url && <div className="small text-muted">Asset: <code>{iss.asset_url}</code></div>}
+                  <div className="small text-secondary mt-1 p-2 bg-light rounded">
+                    <strong>Fix / Solution:</strong> {iss.solution}
+                  </div>
+                </Card>
+              ))}
+            </div>
+          )}
+        </Modal.Body>
+        <Modal.Footer>
+          <Button variant="secondary" size="sm" onClick={() => setInspectGame(null)}>Close</Button>
         </Modal.Footer>
       </Modal>
     </div>

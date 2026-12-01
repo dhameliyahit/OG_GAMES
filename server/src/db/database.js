@@ -47,10 +47,31 @@ db.exec(`
     plays_count INTEGER DEFAULT 0,
     likes_count INTEGER DEFAULT 0,
     dislikes_count INTEGER DEFAULT 0,
+    health_status TEXT DEFAULT 'healthy',
+    verification_status TEXT DEFAULT 'pending',
+    verification_notes TEXT DEFAULT '[]',
+    size_kb INTEGER DEFAULT 0,
     is_featured INTEGER DEFAULT 0,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (category_id) REFERENCES categories(id) ON DELETE SET NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS game_issues (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    game_id INTEGER NOT NULL,
+    slug TEXT NOT NULL,
+    source TEXT DEFAULT 'runtime',
+    severity TEXT DEFAULT 'error',
+    issue_type TEXT NOT NULL,
+    message TEXT NOT NULL,
+    asset_url TEXT DEFAULT '',
+    solution TEXT DEFAULT '',
+    status TEXT DEFAULT 'open',
+    occurrences INTEGER DEFAULT 1,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    last_seen_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (game_id) REFERENCES games(id) ON DELETE CASCADE
   );
 
   CREATE TABLE IF NOT EXISTS game_categories (
@@ -85,6 +106,10 @@ const requiredGameCols = [
   ['source_url', "TEXT DEFAULT ''"],
   ['likes_count', 'INTEGER DEFAULT 0'],
   ['dislikes_count', 'INTEGER DEFAULT 0'],
+  ['health_status', "TEXT DEFAULT 'healthy'"],
+  ['verification_status', "TEXT DEFAULT 'pending'"],
+  ['verification_notes', "TEXT DEFAULT '[]'"],
+  ['size_kb', 'INTEGER DEFAULT 0'],
 ];
 
 for (const [colName, colDef] of requiredGameCols) {

@@ -2,7 +2,9 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import db from '../db/database.js';
-import { processGameZip } from '../services/zipService.js';
+import { processGameZip, healAndAuditExistingGame } from '../services/zipService.js';
+import { recordGameIssue, clearAuditIssuesForGame, recalculateGameHealth } from '../services/issueService.js';
+import { runAutomatedVerification } from '../services/verifyService.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -52,7 +54,9 @@ const GAME_SELECT = `
     g.*, 
     COALESCE(GROUP_CONCAT(c.name, ', '), '') as category_names,
     COALESCE(GROUP_CONCAT(c.slug, ','), '') as category_slugs,
-    COALESCE(GROUP_CONCAT(c.id, ','), '') as category_ids
+    COALESCE(GROUP_CONCAT(c.id, ','), '') as category_ids,
+    (SELECT COUNT(*) FROM game_issues gi WHERE gi.game_id = g.id AND gi.status = 'open') as open_issues_count,
+    (SELECT COUNT(*) FROM game_issues gi WHERE gi.game_id = g.id AND gi.status = 'auto_fixed') as fixed_issues_count
   FROM games g 
   LEFT JOIN game_categories gc ON g.id = gc.game_id
   LEFT JOIN categories c ON gc.category_id = c.id
@@ -202,19 +206,25 @@ export default async function gameRoutes(fastify, options) {
     }
 
     try {
-      // 1. Extract and auto-heal ZIP (or use external embed URL)
-      const gamePath = cleanSourceType === 'embed'
-        ? cleanSourceUrl
-        : await processGameZip(zipBuffer, slug);
+      // 1. Extract, auto-heal, prune bloat, and run early static audit
+      let gamePath = cleanSourceUrl;
+      let findings = [];
+      let sizeKb = 0;
+      if (cleanSourceType !== 'embed') {
+        const processed = await processGameZip(zipBuffer, slug);
+        gamePath = processed.gamePath;
+        findings = processed.findings || [];
+        sizeKb = processed.sizeKb || 0;
+      }
 
       // 2. Insert into games table with status 'testing'
       const stmt = db.prepare(`
         INSERT INTO games (
           title, slug, description, developer, release_date, game_engine,
           platforms, orientation, tags, controls, source_type, source_url,
-          category_id, thumbnail, game_path, status, plays_count, likes_count, is_featured
+          category_id, thumbnail, game_path, status, plays_count, likes_count, size_kb, is_featured
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'testing', ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'testing', ?, ?, ?, ?)
       `);
 
       const firstCatId = categoryIds.length > 0 ? categoryIds[0] : null;
@@ -239,6 +249,7 @@ export default async function gameRoutes(fastify, options) {
         gamePath,
         initialPlays,
         initialLikes,
+        sizeKb,
         is_featured === 'true' || is_featured === '1' || is_featured === true ? 1 : 0
       );
 
@@ -252,17 +263,35 @@ export default async function gameRoutes(fastify, options) {
         }
       }
 
+      // 4. Record early audit & auto-healer findings into game_issues
+      for (const f of findings) {
+        recordGameIssue({
+          gameId: newGameId,
+          slug,
+          ...f,
+        });
+      }
+
+      // 5. Run automated verification pipeline before manual testing
+      const verification = await runAutomatedVerification(newGameId);
+      const healthStatus = recalculateGameHealth(newGameId);
+
       return {
         success: true,
-        message: 'Game uploaded and verified successfully! Ready for admin testing.',
+        message: `Game uploaded & auto-verified (${verification.verification_status}). Ready for manual testing!`,
         game: {
           id: newGameId,
           title: title.trim(),
           slug,
           gamePath,
           categoryIds,
-          status: 'testing'
-        }
+          status: 'testing',
+          health_status: healthStatus,
+          verification_status: verification.verification_status,
+          size_kb: verification.size_kb,
+          findings_count: findings.length,
+        },
+        verification,
       };
     } catch (err) {
       return reply.code(400).send({ success: false, message: err.message });
@@ -387,6 +416,73 @@ export default async function gameRoutes(fastify, options) {
 
     const updated = db.prepare(`${GAME_SELECT} WHERE g.id = ? GROUP BY g.id`).get(id);
     return { success: true, message: 'Game details updated successfully.', game: updated };
+  });
+
+  // POST 1-Click Re-Scan, Entry Fix & Auto-Heal on an existing game
+  fastify.post('/games/:id/heal', async (request, reply) => {
+    const { id } = request.params;
+    const game = db.prepare('SELECT * FROM games WHERE id = ?').get(id);
+    if (!game) {
+      return reply.code(404).send({ success: false, message: 'Game not found.' });
+    }
+
+    if (game.source_type === 'embed') {
+      const verification = await runAutomatedVerification(game.id);
+      const updated = db.prepare(`${GAME_SELECT} WHERE g.id = ? GROUP BY g.id`).get(game.id);
+      return {
+        success: true,
+        message: `Embed game verified (${verification.verification_status}).`,
+        game: updated,
+        findings: [],
+        verification,
+      };
+    }
+
+    const { gamePath, findings, sizeKb } = healAndAuditExistingGame(game.slug);
+
+    clearAuditIssuesForGame(game.id);
+    if (gamePath && gamePath !== game.game_path) {
+      db.prepare('UPDATE games SET game_path = ?, size_kb = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(gamePath, sizeKb || 0, game.id);
+    }
+
+    for (const f of findings) {
+      recordGameIssue({
+        gameId: game.id,
+        slug: game.slug,
+        ...f,
+      });
+    }
+
+    const verification = await runAutomatedVerification(game.id);
+    const healthStatus = recalculateGameHealth(game.id);
+    const updated = db.prepare(`${GAME_SELECT} WHERE g.id = ? GROUP BY g.id`).get(game.id);
+
+    return {
+      success: true,
+      message: gamePath
+        ? `Scan, Auto-Heal & Verify completed (${verification.verification_status}). Health: ${healthStatus}`
+        : 'Scan completed — directory missing on disk.',
+      game: updated,
+      findings,
+      verification,
+    };
+  });
+
+  // POST run Automated Pre-Test Verification Pipeline on a game
+  fastify.post('/games/:id/verify', async (request, reply) => {
+    const { id } = request.params;
+    try {
+      const verification = await runAutomatedVerification(id);
+      const updated = db.prepare(`${GAME_SELECT} WHERE g.id = ? GROUP BY g.id`).get(id);
+      return {
+        success: true,
+        message: `Automated verification status: ${verification.verification_status}`,
+        ...verification,
+        game: updated,
+      };
+    } catch (err) {
+      return reply.code(404).send({ success: false, message: err.message });
+    }
   });
 
   // PATCH update game status (draft -> testing -> published -> archived)

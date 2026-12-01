@@ -13,6 +13,7 @@ import {
   BsBoxArrowUpRight,
   BsCloudDownloadFill,
   BsGearFill,
+  BsBugFill,
 } from 'react-icons/bs';
 import { getGames, getCategories, getBackendUrl } from '../services/api';
 
@@ -227,6 +228,12 @@ const DashboardPage = () => {
             <hr className="my-3" />
             <h6 className="fw-bold mb-2">Quick Modules</h6>
             <div className="d-grid gap-2">
+              <Button variant="outline-danger" size="sm" className="text-start d-flex align-items-center justify-content-between" onClick={() => navigate('/issues')}>
+                <span className="d-flex align-items-center gap-2"><BsBugFill /> Issues &amp; Game Health Tracker</span>
+                <Badge bg={games.some((g) => g.health_status === 'needs_fix') ? 'danger' : 'success'}>
+                  {games.filter((g) => g.health_status === 'needs_fix').length} open
+                </Badge>
+              </Button>
               <Button variant="outline-secondary" size="sm" className="text-start d-flex align-items-center gap-2" onClick={() => navigate('/sources')}>
                 <BsCloudDownloadFill /> Game Sources &amp; Auto-Healer Guide
               </Button>

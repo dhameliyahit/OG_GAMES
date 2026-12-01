@@ -7,6 +7,7 @@ import {
   BsCollectionPlayFill,
   BsTagsFill,
   BsCloudDownloadFill,
+  BsBugFill,
   BsGearFill,
   BsBoxArrowRight,
 } from 'react-icons/bs';
@@ -36,6 +37,9 @@ const Sidebar = () => {
         </NavLink>
         <NavLink to="/categories" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
           <BsTagsFill /> Categories
+        </NavLink>
+        <NavLink to="/issues" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
+          <BsBugFill /> Issues &amp; Health
         </NavLink>
         <NavLink to="/sources" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
           <BsCloudDownloadFill /> Game Sources

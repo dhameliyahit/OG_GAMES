@@ -54,8 +54,46 @@ export const updateGameStatus = async (id, status) => {
   return res.data;
 };
 
+export const healGame = async (id) => {
+  const res = await api.post(`/games/${id}/heal`);
+  return res.data;
+};
+
+export const verifyGame = async (id) => {
+  const res = await api.post(`/games/${id}/verify`);
+  return res.data;
+};
+
+export const previewAutoFetch = async (data) => {
+  const res = await api.post('/autofetch/preview', data);
+  return res.data;
+};
+
+export const importAutoFetchGame = async (data) => {
+  const res = await api.post('/autofetch/import', data);
+  return res.data;
+};
+
 export const deleteGame = async (id) => {
   const res = await api.delete(`/games/${id}`);
+  return res.data;
+};
+
+export const getIssues = async ({ gameId = '', status = 'all' } = {}) => {
+  const params = new URLSearchParams();
+  if (gameId) params.set('game_id', String(gameId));
+  if (status && status !== 'all') params.set('status', status);
+  const res = await api.get(`/issues?${params.toString()}`);
+  return res.data;
+};
+
+export const updateIssue = async (id, data) => {
+  const res = await api.patch(`/issues/${id}`, data);
+  return res.data;
+};
+
+export const deleteIssue = async (id) => {
+  const res = await api.delete(`/issues/${id}`);
   return res.data;
 };
 

@@ -8,6 +8,7 @@ import GamesPage from './pages/GamesPage';
 import CategoriesPage from './pages/CategoriesPage';
 import SourcesPage from './pages/SourcesPage';
 import SettingsPage from './pages/SettingsPage';
+import IssuesPage from './pages/IssuesPage';
 
 const ProtectedRoute = ({ children }) => {
   const { isAuthenticated } = useAuth();
@@ -32,6 +33,7 @@ function App() {
             <Route index element={<DashboardPage />} />
             <Route path="games" element={<GamesPage />} />
             <Route path="categories" element={<CategoriesPage />} />
+            <Route path="issues" element={<IssuesPage />} />
             <Route path="sources" element={<SourcesPage />} />
             <Route path="settings" element={<SettingsPage />} />
           </Route>

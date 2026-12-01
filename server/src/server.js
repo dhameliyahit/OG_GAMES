@@ -9,6 +9,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import categoryRoutes from './routes/categories.js';
 import gameRoutes from './routes/games.js';
 import settingsRoutes from './routes/settings.js';
+import issueRoutes from './routes/issues.js';
+import autofetchRoutes from './routes/autofetch.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -55,6 +57,8 @@ await fastify.register(fastifyStatic, {
 await fastify.register(categoryRoutes, { prefix: '/api' });
 await fastify.register(gameRoutes, { prefix: '/api' });
 await fastify.register(settingsRoutes, { prefix: '/api' });
+await fastify.register(issueRoutes, { prefix: '/api' });
+await fastify.register(autofetchRoutes, { prefix: '/api' });
 
 // Health check endpoint
 fastify.get('/api/health', async () => {
