@@ -1,48 +1,126 @@
-import React, { useState, useEffect } from 'react';
-import { 
-  Table, 
-  Button, 
-  Badge, 
-  Modal, 
-  Form, 
-  Alert, 
-  Spinner, 
-  ButtonGroup 
+import React, { useState, useEffect, useMemo } from 'react';
+import {
+  Table,
+  Button,
+  Badge,
+  Modal,
+  Form,
+  Alert,
+  Spinner,
+  ButtonGroup,
+  Row,
+  Col,
+  Card,
+  InputGroup,
 } from 'react-bootstrap';
-import { 
-  BsPlusLg, 
-  BsController, 
-  BsCheckCircle, 
-  BsTrash, 
-  BsTagFill 
+import {
+  BsPlusLg,
+  BsController,
+  BsCheckCircle,
+  BsTrash,
+  BsPencilSquare,
+  BsStarFill,
+  BsGrid3X3GapFill,
+  BsListUl,
+  BsSearch,
+  BsPlayFill,
 } from 'react-icons/bs';
-import { 
-  getGames, 
-  getCategories, 
-  createCategory, 
-  uploadGame, 
-  updateGameStatus, 
-  deleteGame 
+import {
+  getGames,
+  getCategories,
+  createCategory,
+  uploadGame,
+  updateGame,
+  updateGameStatus,
+  deleteGame,
+  getBackendUrl,
 } from '../services/api';
+import GameFormFields from '../components/GameFormFields';
+
+const EMPTY_FORM = {
+  title: '',
+  categoryIds: [],
+  description: '',
+  developer: '',
+  release_date: '',
+  game_engine: 'HTML5 / Canvas',
+  platforms: 'Browser (Desktop, Mobile, Tablet)',
+  orientation: 'Landscape',
+  tags: '',
+  controls: [],
+  source_type: 'zip',
+  source_url: '',
+  plays_count: 0,
+  likes_count: 0,
+  is_featured: false,
+};
+
+const parseControls = (raw) => {
+  if (!raw) return [];
+  if (Array.isArray(raw)) return raw;
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+};
+
+const appendMetadataToFormData = (formData, form) => {
+  const cleanControls = (form.controls || []).filter((c) => c.keys?.trim() || c.action?.trim());
+  formData.append('title', form.title.trim());
+  formData.append('category_ids', form.categoryIds.join(','));
+  formData.append('description', form.description || '');
+  formData.append('developer', form.developer || '');
+  formData.append('release_date', form.release_date || '');
+  formData.append('game_engine', form.game_engine || 'HTML5 / Canvas');
+  formData.append('platforms', form.platforms || 'Browser (Desktop, Mobile, Tablet)');
+  formData.append('orientation', form.orientation || 'Landscape');
+  formData.append('tags', form.tags || '');
+  formData.append('controls', JSON.stringify(cleanControls));
+  formData.append('source_type', form.source_type || 'zip');
+  formData.append('source_url', form.source_url || '');
+  formData.append('plays_count', String(Number(form.plays_count) || 0));
+  formData.append('likes_count', String(Number(form.likes_count) || 0));
+  formData.append('is_featured', form.is_featured ? '1' : '0');
+};
+
+const statusBadge = (status) => {
+  if (status === 'published') return <Badge bg="success">Live</Badge>;
+  if (status === 'testing') return <Badge bg="warning" text="dark">Testing</Badge>;
+  if (status === 'draft') return <Badge bg="secondary">Draft</Badge>;
+  return <Badge bg="dark">{status}</Badge>;
+};
 
 const GamesPage = () => {
   const [games, setGames] = useState([]);
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
   const [filterStatus, setFilterStatus] = useState('all');
+  const [filterCategory, setFilterCategory] = useState('all');
+  const [searchTerm, setSearchTerm] = useState('');
+  const [viewMode, setViewMode] = useState('grid'); // 'grid' | 'list'
+  const [toastMsg, setToastMsg] = useState(null);
 
   // Upload Game Modal State
   const [showUploadModal, setShowUploadModal] = useState(false);
+  const [uploadForm, setUploadForm] = useState(EMPTY_FORM);
+  const [thumbnailFile, setThumbnailFile] = useState(null);
+  const [zipFile, setZipFile] = useState(null);
   const [uploadLoading, setUploadLoading] = useState(false);
   const [uploadError, setUploadError] = useState('');
   const [uploadSuccess, setUploadSuccess] = useState('');
-  const [title, setTitle] = useState('');
-  const [selectedCategoryIds, setSelectedCategoryIds] = useState([]);
-  const [description, setDescription] = useState('');
-  const [thumbnailFile, setThumbnailFile] = useState(null);
-  const [zipFile, setZipFile] = useState(null);
 
-  // Mini "Add Category" Modal State (opened from within Add Game)
+  // Edit Game Modal State
+  const [editingGame, setEditingGame] = useState(null);
+  const [editForm, setEditForm] = useState(EMPTY_FORM);
+  const [editThumbFile, setEditThumbFile] = useState(null);
+  const [editLoading, setEditLoading] = useState(false);
+  const [editError, setEditError] = useState('');
+  const [editSuccess, setEditSuccess] = useState('');
+
+  // Quick Add Category Modal
+  const [catTargetModal, setCatTargetModal] = useState('upload');
   const [showAddCatModal, setShowAddCatModal] = useState(false);
   const [newCatName, setNewCatName] = useState('');
   const [newCatDesc, setNewCatDesc] = useState('');
@@ -52,13 +130,17 @@ const GamesPage = () => {
   // Play/Test Modal State
   const [testingGame, setTestingGame] = useState(null);
 
-  // Fetch games & categories
+  const notify = (text, variant = 'success') => {
+    setToastMsg({ text, variant });
+    setTimeout(() => setToastMsg(null), 3200);
+  };
+
   const fetchData = async () => {
     try {
       setLoading(true);
       const [gamesData, catsData] = await Promise.all([
         getGames(filterStatus),
-        getCategories()
+        getCategories(),
       ]);
       setGames(gamesData);
       setCategories(catsData);
@@ -73,14 +155,25 @@ const GamesPage = () => {
     fetchData();
   }, [filterStatus]);
 
-  // Toggle category in multi-select list
-  const toggleCategory = (catId) => {
-    setSelectedCategoryIds((prev) =>
-      prev.includes(catId) ? prev.filter((id) => id !== catId) : [...prev, catId]
-    );
-  };
+  const filteredGames = useMemo(() => {
+    return games.filter((g) => {
+      if (filterCategory !== 'all') {
+        const ids = (g.category_ids || '').split(',').map((s) => s.trim());
+        if (!ids.includes(String(filterCategory))) return false;
+      }
+      if (searchTerm.trim()) {
+        const q = searchTerm.toLowerCase();
+        const matches =
+          g.title?.toLowerCase().includes(q) ||
+          g.slug?.toLowerCase().includes(q) ||
+          g.tags?.toLowerCase().includes(q) ||
+          g.developer?.toLowerCase().includes(q);
+        if (!matches) return false;
+      }
+      return true;
+    });
+  }, [games, filterCategory, searchTerm]);
 
-  // Create new category on the fly
   const handleQuickAddCategory = async (e) => {
     e.preventDefault();
     if (!newCatName.trim()) {
@@ -93,16 +186,18 @@ const GamesPage = () => {
       setCatError('');
       const res = await createCategory({
         name: newCatName.trim(),
-        description: newCatDesc.trim()
+        description: newCatDesc.trim(),
       });
 
-      // Refresh categories from API
       const updatedCats = await getCategories();
       setCategories(updatedCats);
 
-      // Automatically select the newly created category!
       if (res.category?.id) {
-        setSelectedCategoryIds((prev) => [...prev, res.category.id]);
+        const setter = catTargetModal === 'edit' ? setEditForm : setUploadForm;
+        setter((prev) => ({
+          ...prev,
+          categoryIds: [...prev.categoryIds, res.category.id],
+        }));
       }
 
       setNewCatName('');
@@ -115,17 +210,16 @@ const GamesPage = () => {
     }
   };
 
-  // Handle ZIP & Game Upload
   const handleUploadSubmit = async (e) => {
     e.preventDefault();
     setUploadError('');
     setUploadSuccess('');
 
-    if (!title.trim()) {
+    if (!uploadForm.title.trim()) {
       setUploadError('Game title is required.');
       return;
     }
-    if (!zipFile) {
+    if (uploadForm.source_type !== 'embed' && !zipFile) {
       setUploadError('Please select a game ZIP file containing index.html.');
       return;
     }
@@ -133,29 +227,24 @@ const GamesPage = () => {
     try {
       setUploadLoading(true);
       const formData = new FormData();
-      formData.append('title', title);
-      formData.append('category_ids', selectedCategoryIds.join(','));
-      formData.append('description', description);
+      appendMetadataToFormData(formData, uploadForm);
       if (thumbnailFile) formData.append('thumbnail', thumbnailFile);
-      formData.append('gameZip', zipFile);
+      if (zipFile && uploadForm.source_type !== 'embed') {
+        formData.append('gameZip', zipFile);
+      }
 
       const res = await uploadGame(formData);
-      setUploadSuccess(res.message || 'Game uploaded successfully!');
-
-      // Reset form
-      setTitle('');
-      setDescription('');
-      setSelectedCategoryIds([]);
+      setUploadSuccess(res.message || 'Game added successfully!');
+      setUploadForm(EMPTY_FORM);
       setThumbnailFile(null);
       setZipFile(null);
 
-      // Refresh games list
       await fetchData();
 
       setTimeout(() => {
         setShowUploadModal(false);
         setUploadSuccess('');
-      }, 1200);
+      }, 900);
     } catch (err) {
       setUploadError(err.response?.data?.message || err.message || 'Upload failed.');
     } finally {
@@ -163,24 +252,84 @@ const GamesPage = () => {
     }
   };
 
-  // Change Status (e.g. testing -> published)
-  const handleStatusChange = async (gameId, newStatus) => {
+  const openEditModal = (game) => {
+    const parsedCatIds = game.category_ids
+      ? game.category_ids.split(',').map((id) => Number(id.trim())).filter(Boolean)
+      : [];
+
+    setEditForm({
+      title: game.title || '',
+      categoryIds: parsedCatIds,
+      description: game.description || '',
+      developer: game.developer || '',
+      release_date: game.release_date || '',
+      game_engine: game.game_engine || 'HTML5 / Canvas',
+      platforms: game.platforms || 'Browser (Desktop, Mobile, Tablet)',
+      orientation: game.orientation || 'Landscape',
+      tags: game.tags || '',
+      controls: parseControls(game.controls),
+      source_type: game.source_type || 'zip',
+      source_url: game.source_url || '',
+      plays_count: game.plays_count || 0,
+      likes_count: game.likes_count || 0,
+      is_featured: Boolean(game.is_featured),
+    });
+    setEditThumbFile(null);
+    setEditError('');
+    setEditSuccess('');
+    setEditingGame(game);
+  };
+
+  const handleEditSubmit = async (e) => {
+    e.preventDefault();
+    if (!editingGame) return;
+    setEditError('');
+    setEditSuccess('');
+
+    if (!editForm.title.trim()) {
+      setEditError('Game title is required.');
+      return;
+    }
+
     try {
-      await updateGameStatus(gameId, newStatus);
-      fetchData();
+      setEditLoading(true);
+      const formData = new FormData();
+      appendMetadataToFormData(formData, editForm);
+      if (editThumbFile) formData.append('thumbnail', editThumbFile);
+
+      await updateGame(editingGame.id, formData);
+      setEditSuccess('Game details updated!');
+      await fetchData();
+
+      setTimeout(() => {
+        setEditingGame(null);
+        setEditSuccess('');
+      }, 750);
     } catch (err) {
-      alert('Failed to update status: ' + err.message);
+      setEditError(err.response?.data?.message || err.message || 'Update failed.');
+    } finally {
+      setEditLoading(false);
     }
   };
 
-  // Delete Game
+  const handleStatusChange = async (gameId, newStatus) => {
+    try {
+      await updateGameStatus(gameId, newStatus);
+      notify(`Game status updated to "${newStatus}".`);
+      fetchData();
+    } catch (err) {
+      notify('Failed to update status: ' + err.message, 'danger');
+    }
+  };
+
   const handleDelete = async (gameId, gameTitle) => {
     if (window.confirm(`Are you sure you want to delete "${gameTitle}"?`)) {
       try {
         await deleteGame(gameId);
+        notify(`"${gameTitle}" deleted permanently.`, 'warning');
         fetchData();
       } catch (err) {
-        alert('Failed to delete game: ' + err.message);
+        notify('Failed to delete game: ' + err.message, 'danger');
       }
     }
   };
@@ -188,77 +337,259 @@ const GamesPage = () => {
   return (
     <div>
       {/* Top Header */}
-      <div className="d-flex flex-wrap justify-content-between align-items-center mb-4">
+      <div className="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
         <div>
-          <h3 className="fw-bold mb-1">Games Management</h3>
-          <p className="text-muted mb-0">Upload ZIP packages, attach multiple categories, test, and publish.</p>
+          <h3 className="fw-bold mb-1">Games Catalog</h3>
+          <p className="text-muted mb-0">Upload packages, assign categories, test gameplay, and publish.</p>
         </div>
-        <Button variant="primary" onClick={() => setShowUploadModal(true)} className="fw-semibold">
-          <BsPlusLg className="me-1" /> Upload Game (ZIP)
+        <Button
+          variant="primary"
+          onClick={() => {
+            setUploadForm(EMPTY_FORM);
+            setUploadError('');
+            setUploadSuccess('');
+            setShowUploadModal(true);
+          }}
+          className="fw-semibold"
+        >
+          <BsPlusLg className="me-1" /> Add New Game
         </Button>
       </div>
 
-      {/* Filter Tabs */}
-      <div className="mb-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
-        <ButtonGroup size="sm">
-          {['all', 'testing', 'published', 'draft'].map((status) => (
-            <Button
-              key={status}
-              variant={filterStatus === status ? 'primary' : 'outline-secondary'}
-              onClick={() => setFilterStatus(status)}
-              className="text-capitalize"
-            >
-              {status}
-            </Button>
-          ))}
-        </ButtonGroup>
-        <span className="text-muted small">Total: {games.length} games</span>
-      </div>
+      {toastMsg && (
+        <Alert variant={toastMsg.variant} dismissible onClose={() => setToastMsg(null)} className="py-2">
+          {toastMsg.text}
+        </Alert>
+      )}
 
-      {/* Games Table */}
-      <div className="bg-white rounded-3 shadow-sm p-3">
-        {loading ? (
-          <div className="text-center py-5">
-            <Spinner animation="border" variant="primary" />
-            <p className="text-muted mt-2 mb-0">Loading games...</p>
+      {/* Filter & View Bar */}
+      <Card className="border-0 shadow-sm mb-3 p-3">
+        <div className="d-flex flex-wrap justify-content-between align-items-center gap-3">
+          <div className="d-flex flex-wrap align-items-center gap-2">
+            <ButtonGroup size="sm">
+              {['all', 'testing', 'published', 'draft'].map((status) => (
+                <Button
+                  key={status}
+                  variant={filterStatus === status ? 'primary' : 'outline-secondary'}
+                  onClick={() => setFilterStatus(status)}
+                  className="text-capitalize"
+                >
+                  {status}
+                </Button>
+              ))}
+            </ButtonGroup>
+
+            <Form.Select
+              size="sm"
+              style={{ width: '175px' }}
+              value={filterCategory}
+              onChange={(e) => setFilterCategory(e.target.value)}
+            >
+              <option value="all">All Categories</option>
+              {categories.map((cat) => (
+                <option key={cat.id} value={cat.id}>{cat.name}</option>
+              ))}
+            </Form.Select>
           </div>
-        ) : games.length === 0 ? (
-          <div className="text-center py-5 text-muted">
-            <BsController size={48} className="mb-2 text-secondary opacity-50" />
-            <h6>No games found in this category.</h6>
-            <p className="small mb-3">Click below to upload your first game package.</p>
-            <Button variant="primary" size="sm" onClick={() => setShowUploadModal(true)}>
-              Upload Game (ZIP)
-            </Button>
+
+          <div className="d-flex align-items-center gap-2">
+            <InputGroup size="sm" style={{ width: '230px' }}>
+              <InputGroup.Text className="bg-light"><BsSearch /></InputGroup.Text>
+              <Form.Control
+                placeholder="Search title, tag, studio..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+              />
+            </InputGroup>
+
+            <ButtonGroup size="sm">
+              <Button
+                variant={viewMode === 'grid' ? 'dark' : 'outline-secondary'}
+                onClick={() => setViewMode('grid')}
+                title="Grid View"
+              >
+                <BsGrid3X3GapFill />
+              </Button>
+              <Button
+                variant={viewMode === 'list' ? 'dark' : 'outline-secondary'}
+                onClick={() => setViewMode('list')}
+                title="List View"
+              >
+                <BsListUl />
+              </Button>
+            </ButtonGroup>
           </div>
-        ) : (
+        </div>
+      </Card>
+
+      {/* Main Content Area: Grid or List */}
+      {loading ? (
+        <div className="bg-white rounded-3 shadow-sm text-center py-5">
+          <Spinner animation="border" variant="primary" />
+          <p className="text-muted mt-2 mb-0">Loading games...</p>
+        </div>
+      ) : filteredGames.length === 0 ? (
+        <div className="bg-white rounded-3 shadow-sm text-center py-5 text-muted">
+          <BsController size={48} className="mb-2 text-secondary opacity-50" />
+          <h6>No matching games found.</h6>
+          <p className="small mb-3">Upload a game package or clear your filters.</p>
+          <Button variant="primary" size="sm" onClick={() => setShowUploadModal(true)}>
+            Add New Game
+          </Button>
+        </div>
+      ) : viewMode === 'grid' ? (
+        <Row className="g-3">
+          {filteredGames.map((game) => {
+            const catList = game.category_names ? game.category_names.split(', ') : [];
+            return (
+              <Col key={game.id} xs={12} sm={6} lg={4} xl={3}>
+                <Card className="h-100 border-0 shadow-sm admin-game-card overflow-hidden">
+                  <div className="position-relative bg-dark" style={{ aspectRatio: '16 / 9' }}>
+                    {game.thumbnail ? (
+                      <img
+                        src={getBackendUrl(game.thumbnail)}
+                        alt={game.title}
+                        className="w-100 h-100 object-fit-cover"
+                      />
+                    ) : (
+                      <div className="w-100 h-100 d-flex align-items-center justify-content-center text-secondary">
+                        <BsController size={40} />
+                      </div>
+                    )}
+                    <div className="position-absolute top-0 start-0 p-2 d-flex gap-1">
+                      {statusBadge(game.status)}
+                      {Boolean(game.is_featured) && (
+                        <Badge bg="dark" className="text-warning"><BsStarFill size={10} /></Badge>
+                      )}
+                    </div>
+                    <Badge bg="dark" className="position-absolute top-0 end-0 m-2 text-uppercase opacity-75">
+                      {game.source_type || 'zip'}
+                    </Badge>
+                  </div>
+
+                  <Card.Body className="d-flex flex-column p-3">
+                    <h6 className="fw-bold mb-1 text-truncate" title={game.title}>{game.title}</h6>
+                    <small className="text-muted mb-2 d-block text-truncate">
+                      {game.developer || 'No developer set'} · {game.plays_count || 0} plays · {game.likes_count || 0} likes
+                    </small>
+
+                    <div className="d-flex flex-wrap gap-1 mb-3">
+                      {catList.length > 0 ? (
+                        catList.slice(0, 3).map((cat, i) => (
+                          <Badge key={i} bg="light" text="dark" className="border fw-normal">
+                            {cat}
+                          </Badge>
+                        ))
+                      ) : (
+                        <Badge bg="light" text="muted" className="border fw-normal">Uncategorized</Badge>
+                      )}
+                    </div>
+
+                    <div className="mt-auto d-flex justify-content-between align-items-center pt-2 border-top gap-1">
+                      <Button
+                        variant="outline-primary"
+                        size="sm"
+                        onClick={() => setTestingGame(game)}
+                        title="Test Gameplay"
+                      >
+                        <BsPlayFill /> Test
+                      </Button>
+
+                      <div className="d-flex gap-1">
+                        <Button
+                          variant="outline-secondary"
+                          size="sm"
+                          onClick={() => openEditModal(game)}
+                          title="Edit Details"
+                        >
+                          <BsPencilSquare />
+                        </Button>
+                        {game.status !== 'published' ? (
+                          <Button
+                            variant="success"
+                            size="sm"
+                            onClick={() => handleStatusChange(game.id, 'published')}
+                            title="Publish Live"
+                          >
+                            <BsCheckCircle />
+                          </Button>
+                        ) : (
+                          <Button
+                            variant="outline-warning"
+                            size="sm"
+                            onClick={() => handleStatusChange(game.id, 'testing')}
+                            title="Move to Testing"
+                          >
+                            Pause
+                          </Button>
+                        )}
+                        <Button
+                          variant="outline-danger"
+                          size="sm"
+                          onClick={() => handleDelete(game.id, game.title)}
+                          title="Delete"
+                        >
+                          <BsTrash />
+                        </Button>
+                      </div>
+                    </div>
+                  </Card.Body>
+                </Card>
+              </Col>
+            );
+          })}
+        </Row>
+      ) : (
+        <div className="bg-white rounded-3 shadow-sm p-3">
           <div className="table-responsive">
             <Table hover align="middle" className="mb-0">
               <thead className="table-light small text-secondary">
                 <tr>
                   <th>GAME</th>
+                  <th>SOURCE</th>
                   <th>CATEGORIES</th>
                   <th>STATUS</th>
-                  <th>PLAYS</th>
-                  <th>TEST & PREVIEW</th>
+                  <th>ENGAGEMENT</th>
+                  <th>TEST</th>
                   <th className="text-end">ACTIONS</th>
                 </tr>
               </thead>
               <tbody>
-                {games.map((game) => {
+                {filteredGames.map((game) => {
                   const catList = game.category_names ? game.category_names.split(', ') : [];
                   return (
                     <tr key={game.id}>
                       <td>
                         <div className="d-flex align-items-center gap-2">
-                          <div className="p-2 bg-light rounded text-primary">
-                            <BsController size={18} />
-                          </div>
+                          {game.thumbnail ? (
+                            <img
+                              src={getBackendUrl(game.thumbnail)}
+                              alt={game.title}
+                              style={{ width: '48px', height: '36px', objectFit: 'cover', borderRadius: '6px' }}
+                            />
+                          ) : (
+                            <div className="p-2 bg-light rounded text-primary">
+                              <BsController size={18} />
+                            </div>
+                          )}
                           <div>
-                            <div className="fw-semibold">{game.title}</div>
-                            <small className="text-muted">{game.slug}</small>
+                            <div className="fw-semibold d-flex align-items-center gap-1">
+                              {game.title}
+                              {Boolean(game.is_featured) && (
+                                <BsStarFill className="text-warning" size={12} title="Featured" />
+                              )}
+                            </div>
+                            <small className="text-muted">
+                              {game.slug}
+                              {game.developer ? ` · ${game.developer}` : ''}
+                            </small>
                           </div>
                         </div>
+                      </td>
+                      <td>
+                        <Badge bg="light" text="dark" className="border text-uppercase">
+                          {game.source_type || 'zip'}
+                        </Badge>
                       </td>
                       <td>
                         <div className="d-flex flex-wrap gap-1">
@@ -273,13 +604,12 @@ const GamesPage = () => {
                           )}
                         </div>
                       </td>
+                      <td>{statusBadge(game.status)}</td>
                       <td>
-                        {game.status === 'published' && <Badge bg="success">Live / Published</Badge>}
-                        {game.status === 'testing' && <Badge bg="warning" text="dark">Testing Required</Badge>}
-                        {game.status === 'draft' && <Badge bg="secondary">Draft</Badge>}
-                        {game.status === 'archived' && <Badge bg="dark">Archived</Badge>}
+                        <small className="text-muted">
+                          {game.plays_count || 0} plays · {game.likes_count || 0} likes
+                        </small>
                       </td>
-                      <td>{game.plays_count || 0}</td>
                       <td>
                         <Button
                           variant="outline-primary"
@@ -290,14 +620,22 @@ const GamesPage = () => {
                           <BsController /> Play / Test
                         </Button>
                       </td>
-                      <td className="text-end">
+                      <td className="text-end text-nowrap">
+                        <Button
+                          variant="outline-secondary"
+                          size="sm"
+                          className="me-2"
+                          onClick={() => openEditModal(game)}
+                          title="Edit Details & Controls"
+                        >
+                          <BsPencilSquare />
+                        </Button>
                         {game.status !== 'published' ? (
                           <Button
                             variant="success"
                             size="sm"
                             className="me-2 d-inline-flex align-items-center gap-1"
                             onClick={() => handleStatusChange(game.id, 'published')}
-                            title="Publish to Live Website"
                           >
                             <BsCheckCircle /> Publish
                           </Button>
@@ -307,7 +645,6 @@ const GamesPage = () => {
                             size="sm"
                             className="me-2"
                             onClick={() => handleStatusChange(game.id, 'testing')}
-                            title="Revert to testing mode"
                           >
                             Unpublish
                           </Button>
@@ -316,7 +653,6 @@ const GamesPage = () => {
                           variant="outline-danger"
                           size="sm"
                           onClick={() => handleDelete(game.id, game.title)}
-                          title="Delete Game"
                         >
                           <BsTrash />
                         </Button>
@@ -327,104 +663,31 @@ const GamesPage = () => {
               </tbody>
             </Table>
           </div>
-        )}
-      </div>
+        </div>
+      )}
 
       {/* UPLOAD GAME MODAL */}
       <Modal show={showUploadModal} onHide={() => !uploadLoading && setShowUploadModal(false)} centered size="lg">
         <Modal.Header closeButton>
-          <Modal.Title className="h5 fw-bold">Upload New Game (.ZIP)</Modal.Title>
+          <Modal.Title className="h5 fw-bold">Add New Game</Modal.Title>
         </Modal.Header>
         <Form onSubmit={handleUploadSubmit}>
           <Modal.Body className="p-4">
             {uploadError && <Alert variant="danger">{uploadError}</Alert>}
             {uploadSuccess && <Alert variant="success">{uploadSuccess}</Alert>}
 
-            <Form.Group className="mb-3" controlId="gameTitle">
-              <Form.Label className="fw-semibold">Game Title *</Form.Label>
-              <Form.Control
-                type="text"
-                placeholder="Enter game name"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                required
-              />
-            </Form.Group>
-
-            {/* MULTI-CATEGORY SELECT SECTION */}
-            <Form.Group className="mb-3">
-              <div className="d-flex justify-content-between align-items-center mb-1">
-                <Form.Label className="fw-semibold mb-0">Categories (Select one or multiple)</Form.Label>
-                <Button
-                  variant="outline-primary"
-                  size="sm"
-                  className="py-0 px-2"
-                  style={{ fontSize: '12px' }}
-                  onClick={() => setShowAddCatModal(true)}
-                  type="button"
-                >
-                  <BsPlusLg className="me-1" /> Add Category
-                </Button>
-              </div>
-
-              <div className="p-2 border rounded-3 bg-light d-flex flex-wrap gap-2" style={{ maxHeight: '130px', overflowY: 'auto' }}>
-                {categories.length === 0 ? (
-                  <span className="text-muted small">No categories yet. Click "Add Category" to create one.</span>
-                ) : (
-                  categories.map((cat) => {
-                    const isSelected = selectedCategoryIds.includes(cat.id);
-                    return (
-                      <Button
-                        key={cat.id}
-                        type="button"
-                        size="sm"
-                        variant={isSelected ? 'primary' : 'outline-secondary'}
-                        className="rounded-pill d-inline-flex align-items-center gap-1"
-                        onClick={() => toggleCategory(cat.id)}
-                      >
-                        <BsTagFill size={11} /> {cat.name} {isSelected && '✓'}
-                      </Button>
-                    );
-                  })
-                )}
-              </div>
-              <Form.Text className="text-muted">
-                Selected: {selectedCategoryIds.length} {selectedCategoryIds.length === 1 ? 'category' : 'categories'}
-              </Form.Text>
-            </Form.Group>
-
-            <Form.Group className="mb-3" controlId="gameDescription">
-              <Form.Label className="fw-semibold">Description</Form.Label>
-              <Form.Control
-                as="textarea"
-                rows={2}
-                placeholder="Enter game description"
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-              />
-            </Form.Group>
-
-            <Form.Group className="mb-3" controlId="gameZip">
-              <Form.Label className="fw-semibold">Game Package (.ZIP) *</Form.Label>
-              <Form.Control
-                type="file"
-                accept=".zip"
-                onChange={(e) => setZipFile(e.target.files[0])}
-                required
-              />
-              <Form.Text className="text-muted">
-                ZIP must contain the game files and an <code>index.html</code> entry point.
-              </Form.Text>
-            </Form.Group>
-
-            <Form.Group className="mb-3" controlId="gameThumbnail">
-              <Form.Label className="fw-semibold">Thumbnail / Cover Image (Optional)</Form.Label>
-              <Form.Control
-                type="file"
-                accept="image/*"
-                onChange={(e) => setThumbnailFile(e.target.files[0])}
-              />
-            </Form.Group>
+            <GameFormFields
+              form={uploadForm}
+              setForm={setUploadForm}
+              categories={categories}
+              onOpenAddCategory={() => {
+                setCatTargetModal('upload');
+                setShowAddCatModal(true);
+              }}
+              isEdit={false}
+              onZipChange={setZipFile}
+              onThumbnailChange={setThumbnailFile}
+            />
           </Modal.Body>
           <Modal.Footer>
             <Button variant="secondary" onClick={() => setShowUploadModal(false)} disabled={uploadLoading}>
@@ -434,10 +697,51 @@ const GamesPage = () => {
               {uploadLoading ? (
                 <>
                   <Spinner size="sm" animation="border" className="me-2" />
-                  Extracting & Verifying...
+                  Processing...
                 </>
               ) : (
-                'Upload & Verify Game'
+                'Save & Verify Game'
+              )}
+            </Button>
+          </Modal.Footer>
+        </Form>
+      </Modal>
+
+      {/* EDIT GAME DETAILS MODAL */}
+      <Modal show={!!editingGame} onHide={() => !editLoading && setEditingGame(null)} centered size="lg">
+        <Modal.Header closeButton>
+          <Modal.Title className="h5 fw-bold">Edit Game: {editingGame?.title}</Modal.Title>
+        </Modal.Header>
+        <Form onSubmit={handleEditSubmit}>
+          <Modal.Body className="p-4">
+            {editError && <Alert variant="danger">{editError}</Alert>}
+            {editSuccess && <Alert variant="success">{editSuccess}</Alert>}
+
+            <GameFormFields
+              form={editForm}
+              setForm={setEditForm}
+              categories={categories}
+              onOpenAddCategory={() => {
+                setCatTargetModal('edit');
+                setShowAddCatModal(true);
+              }}
+              isEdit={true}
+              onThumbnailChange={setEditThumbFile}
+              existingThumbnailUrl={editingGame?.thumbnail ? getBackendUrl(editingGame.thumbnail) : ''}
+            />
+          </Modal.Body>
+          <Modal.Footer>
+            <Button variant="secondary" onClick={() => setEditingGame(null)} disabled={editLoading}>
+              Cancel
+            </Button>
+            <Button variant="primary" type="submit" disabled={editLoading}>
+              {editLoading ? (
+                <>
+                  <Spinner size="sm" animation="border" className="me-2" />
+                  Saving Changes...
+                </>
+              ) : (
+                'Save Changes'
               )}
             </Button>
           </Modal.Footer>
@@ -486,25 +790,23 @@ const GamesPage = () => {
       </Modal>
 
       {/* GAME TEST / PLAY MODAL */}
-      <Modal 
-        show={!!testingGame} 
-        onHide={() => setTestingGame(null)} 
-        size="xl" 
+      <Modal
+        show={!!testingGame}
+        onHide={() => setTestingGame(null)}
+        size="xl"
         centered
         dialogClassName="modal-90w"
       >
         <Modal.Header closeButton>
           <Modal.Title className="h5 fw-bold d-flex align-items-center gap-2">
             <BsController /> Testing: {testingGame?.title}
-            <Badge bg={testingGame?.status === 'published' ? 'success' : 'warning'}>
-              {testingGame?.status}
-            </Badge>
+            {statusBadge(testingGame?.status)}
           </Modal.Title>
         </Modal.Header>
         <Modal.Body className="p-0 bg-black text-center" style={{ minHeight: '520px' }}>
           {testingGame && (
             <iframe
-              src={`http://localhost:7000${testingGame.game_path}`}
+              src={getBackendUrl(testingGame.game_path)}
               title={testingGame.title}
               style={{ width: '100%', height: '540px', border: 'none' }}
               allow="autoplay; fullscreen; keyboard"
@@ -514,12 +816,12 @@ const GamesPage = () => {
         <Modal.Footer className="d-flex justify-content-between">
           <div className="d-flex align-items-center gap-2">
             <span className="small text-muted">
-              URL: <code>{testingGame?.game_path}</code>
+              Path: <code>{testingGame?.game_path}</code>
             </span>
             <Button
               variant="outline-secondary"
               size="sm"
-              href={`http://localhost:7000${testingGame?.game_path}`}
+              href={getBackendUrl(testingGame?.game_path)}
               target="_blank"
               rel="noreferrer"
             >
@@ -528,19 +830,19 @@ const GamesPage = () => {
           </div>
           <div className="d-flex gap-2">
             {testingGame?.status !== 'published' && (
-              <Button 
-                variant="success" 
+              <Button
+                variant="success"
                 size="sm"
                 onClick={() => {
                   handleStatusChange(testingGame.id, 'published');
                   setTestingGame(null);
                 }}
               >
-                <BsCheckCircle className="me-1" /> Mark Approved & Publish Live
+                <BsCheckCircle className="me-1" /> Approve &amp; Publish Live
               </Button>
             )}
             <Button variant="secondary" size="sm" onClick={() => setTestingGame(null)}>
-              Close Test
+              Close
             </Button>
           </div>
         </Modal.Footer>

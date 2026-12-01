@@ -1,45 +1,82 @@
 ---
 import SITE_SETTING from '../../configs/siteSettings';
+import { fetchCategories } from '../../services/gameService';
 import { Icon } from 'astro-icon/components';
 
-const { colors, sidebarNav, sidebarCategories } = SITE_SETTING;
+const { colors, sidebarNav } = SITE_SETTING;
+const categories = await fetchCategories();
+
+const currentCat = Astro.url.searchParams.get('category') || '';
+const currentSort = Astro.url.searchParams.get('sort') || '';
+const currentPath = Astro.url.pathname;
+
+const categoryIconMap: Record<string, string> = {
+  action: 'lucide:zap',
+  adventure: 'lucide:compass',
+  arcade: 'lucide:gamepad-2',
+  puzzle: 'lucide:layers',
+  racing: 'lucide:car',
+  shooter: 'lucide:crosshair',
+  strategy: 'lucide:crown',
+  sports: 'lucide:trophy',
+};
+
+const getCatIcon = (slug: string) => {
+  const s = slug.toLowerCase();
+  if (categoryIconMap[s]) return categoryIconMap[s];
+  if (s.includes('car') || s.includes('rac')) return 'lucide:car';
+  if (s.includes('shoot')) return 'lucide:crosshair';
+  return 'lucide:tag';
+};
 ---
 
 <aside id="sidebar-root" class="cg-sidebar">
   <nav class="sidebar-scroll">
-    <!-- Top Section (Home, Recently Played, etc.) -->
+    <!-- Top Section -->
     <div class="nav-group">
-      {sidebarNav.map((item) => (
-        <a
-          href={item.href}
-          class={`nav-row ${item.active ? 'active' : ''}`}
-          title={item.name}
-        >
-          <span class="nav-icon">
-            <Icon name={item.icon} class="w-[18px] h-[18px]" />
-          </span>
-          <span class="nav-label">{item.name}</span>
-        </a>
-      ))}
+      {sidebarNav.map((item) => {
+        const isActive =
+          (item.key === 'home' && currentPath === '/' && !currentCat && !currentSort) ||
+          (item.key === 'new' && currentSort === 'new') ||
+          (item.key === 'popular' && currentSort === 'popular');
+
+        return (
+          <a
+            href={item.href}
+            class={`nav-row ${isActive ? 'active' : ''}`}
+            title={item.name}
+          >
+            <span class="nav-icon">
+              <Icon name={item.icon} class="w-[18px] h-[18px]" />
+            </span>
+            <span class="nav-label">{item.name}</span>
+          </a>
+        );
+      })}
     </div>
 
-    <hr class="nav-sep" />
-
-    <!-- Categories Section (Action, Adventure, Arcade, etc.) -->
-    <div class="nav-group">
-      {sidebarCategories.map((cat) => (
-        <a
-          href={cat.href}
-          class="nav-row"
-          title={cat.name}
-        >
-          <span class="nav-icon">
-            <Icon name={cat.icon} class="w-[18px] h-[18px]" />
-          </span>
-          <span class="nav-label">{cat.name}</span>
-        </a>
-      ))}
-    </div>
+    {categories.length > 0 && (
+      <>
+        <hr class="nav-sep" />
+        <div class="nav-group">
+          {categories.map((cat) => {
+            const isActive = currentCat.toLowerCase() === cat.slug.toLowerCase();
+            return (
+              <a
+                href={`/?category=${cat.slug}`}
+                class={`nav-row ${isActive ? 'active' : ''}`}
+                title={cat.name}
+              >
+                <span class="nav-icon">
+                  <Icon name={getCatIcon(cat.slug)} class="w-[18px] h-[18px]" />
+                </span>
+                <span class="nav-label">{cat.name}</span>
+              </a>
+            );
+          })}
+        </div>
+      </>
+    )}
   </nav>
 </aside>
 
@@ -64,7 +101,6 @@ const { colors, sidebarNav, sidebarCategories } = SITE_SETTING;
     backdrop-filter: blur(12px);
   }
 
-  /* Expand on hover OR when toggled via top-left hamburger button */
   .cg-sidebar:hover,
   .cg-sidebar.expanded {
     width: 210px;
@@ -115,14 +151,13 @@ const { colors, sidebarNav, sidebarCategories } = SITE_SETTING;
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
-    color: #8A7AF8; /* Soft purple/periwinkle icons from screenshot */
+    color: #8A7AF8;
   }
 
   .nav-row:hover .nav-icon {
     color: #A79BFF;
   }
 
-  /* Active item: simple lime-green icon + bold white label (no box/glow) */
   .nav-row.active {
     color: #fff;
     font-weight: 700;

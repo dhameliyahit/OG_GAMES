@@ -10,6 +10,11 @@
     "admin": "npm --prefix admin run dev",
     "build:admin": "npm --prefix admin run build",
     "build:client": "npm --prefix client run build",
-    "build": "npm run build:admin && npm run build:client"
+    "build": "npm run build:admin && npm run build:client",
+    "pm2:start": "pm2 start ecosystem.config.cjs",
+    "pm2:restart": "pm2 restart ecosystem.config.cjs",
+    "pm2:stop": "pm2 stop ecosystem.config.cjs",
+    "pm2:logs": "pm2 logs oggames",
+    "pm2:status": "pm2 status"
   }
 }

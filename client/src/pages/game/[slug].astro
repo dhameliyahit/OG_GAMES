@@ -4,79 +4,86 @@ import GamePlayer from '../../components/game/GamePlayer.astro';
 import GameInfo from '../../components/game/GameInfo.astro';
 import PlayNextSidebar from '../../components/game/PlayNextSidebar.astro';
 import AdBanner from '../../components/common/AdBanner.astro';
-import { 
-  fetchPublishedGames, 
-  fetchGameBySlug, 
-  fetchRelatedGames 
+import {
+  fetchGameBySlug,
+  fetchRelatedGames,
+  fetchSiteSettings,
 } from '../../services/gameService';
-import type { Game } from '../../services/types';
-
-export async function getStaticPaths() {
-  const games = await fetchPublishedGames();
-  if (games.length > 0) {
-    return games.map((game) => ({
-      params: { slug: game.slug },
-      props: { initialGame: game },
-    }));
-  }
-  // Fallback route so build always succeeds even when database is empty
-  return [{ params: { slug: 'play' }, props: { initialGame: null } }];
-}
-
-interface Props {
-  initialGame?: Game | null;
-}
 
 const { slug } = Astro.params;
-const { initialGame } = Astro.props;
+const [game, settings] = await Promise.all([
+  slug ? fetchGameBySlug(slug) : Promise.resolve(null),
+  fetchSiteSettings(),
+]);
 
-// Use pre-fetched game from getStaticPaths or fetch dynamically
-const game: Game | null = initialGame || (slug ? await fetchGameBySlug(slug) : null);
-
-if (!game) {
+if (!game || (game.status !== 'published' && Astro.url.searchParams.get('preview') !== '1')) {
   return Astro.redirect('/');
 }
 
-// Fetch recommendations and published games for the CrazyGames "Play next" 2-column sidebar
-const [allPublished, relatedGames] = await Promise.all([
-  fetchPublishedGames(),
-  fetchRelatedGames(game.slug, 24),
-]);
+const showPlayNext = settings.show_play_next !== 'false';
+const relatedGames = showPlayNext ? await fetchRelatedGames(game.slug, 20) : [];
 
-// Ensure the sidebar has plenty of games to browse
-const sidebarGames = relatedGames.length >= 8
-  ? relatedGames
-  : [
-      ...relatedGames,
-      ...allPublished.filter(
-        (g) => g.slug !== game.slug && !relatedGames.some((r) => r.slug === g.slug)
-      ),
-    ].slice(0, 24);
+const siteUrl = (settings.site_url || Astro.url.origin).replace(/\/+$/, '');
+const canonicalUrl = `${siteUrl}/game/${game.slug}`;
+const primaryCat = game.category_names ? game.category_names.split(',')[0].trim() : 'Browser Game';
+const keywords = [game.title, game.category_names, game.tags, 'free online game', 'html5 game']
+  .filter(Boolean)
+  .join(', ');
+
+const structuredData = [
+  {
+    '@type': 'VideoGame',
+    name: game.title,
+    url: canonicalUrl,
+    description: game.description || `Play ${game.title} free online in your browser.`,
+    image: game.thumbnail ? `${siteUrl}${game.thumbnail}` : undefined,
+    genre: primaryCat,
+    gamePlatform: game.platforms || 'Web Browser',
+    applicationCategory: 'Game',
+    operatingSystem: 'Any',
+    author: game.developer ? { '@type': 'Organization', name: game.developer } : undefined,
+    interactionStatistic: {
+      '@type': 'InteractionCounter',
+      interactionType: 'https://schema.org/PlayAction',
+      userInteractionCount: Number(game.plays_count || 0),
+    },
+  },
+  {
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Games', item: `${siteUrl}/` },
+      { '@type': 'ListItem', position: 2, name: primaryCat, item: `${siteUrl}/?category=${encodeURIComponent(primaryCat.toLowerCase())}` },
+      { '@type': 'ListItem', position: 3, name: game.title, item: canonicalUrl },
+    ],
+  },
+];
 ---
 
-<Layout 
-  title={`${game.title} - Play Free Online on OG Games`}
-  description={game.description || `Play ${game.title} online for free. Instant HTML5 browser game with full screen mode.`}
+<Layout
+  title={`${game.title} - Play Free Online on ${settings.site_name}`}
+  description={game.description || `Play ${game.title} online for free in your browser.`}
+  canonicalUrl={canonicalUrl}
+  ogImage={game.thumbnail || ''}
+  ogType="website"
+  keywords={keywords}
+  structuredData={structuredData}
 >
-  <div class="cg-play-page-layout">
-    <!-- Left Column: Main Game Experience -->
+  <div class={`cg-play-page-layout ${!showPlayNext ? 'no-sidebar' : ''}`}>
     <main class="cg-main-column">
-      <!-- 1. CrazyGames-style 16:9 Stage & Bottom Control Bar -->
       <GamePlayer game={game} />
 
-      <!-- 2. Ad Banner Slot -->
       <div class="cg-ad-wrapper">
         <AdBanner format="horizontal" slotId="game-player-bottom" />
       </div>
 
-      <!-- 3. CrazyGames-style Breadcrumbs, Meta Table, Tags, Description, Controls -->
       <GameInfo game={game} />
     </main>
 
-    <!-- Right Column: CrazyGames "Play next" 2-Column Sidebar Grid -->
-    <div class="cg-sidebar-column">
-      <PlayNextSidebar games={sidebarGames} title="Play next" />
-    </div>
+    {showPlayNext && (
+      <div class="cg-sidebar-column">
+        <PlayNextSidebar games={relatedGames} title="Play next" />
+      </div>
+    )}
   </div>
 </Layout>
 
@@ -90,6 +97,10 @@ const sidebarGames = relatedGames.length >= 8
     padding: 4px 0 60px;
     box-sizing: border-box;
     align-items: start;
+  }
+
+  .cg-play-page-layout.no-sidebar {
+    grid-template-columns: 1fr;
   }
 
   .cg-main-column {

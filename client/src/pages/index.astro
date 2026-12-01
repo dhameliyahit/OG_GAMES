@@ -1,22 +1,72 @@
 ---
 import Layout from '../layouts/Layout.astro';
-import HeroBanner from '../components/home/HeroBanner.astro';
 import GameGrid from '../components/home/GameGrid.astro';
 import CategoryBar from '../components/home/CategoryBar.astro';
-import { fetchPublishedGames, fetchFeaturedGame, fetchCategories } from '../services/gameService';
+import { fetchPublishedGames, fetchCategories, fetchSiteSettings } from '../services/gameService';
 
-// Fetch data cleanly via gameService
-const [allGames, featuredGame, categories] = await Promise.all([
-  fetchPublishedGames(),
-  fetchFeaturedGame(),
+const categoryParam = Astro.url.searchParams.get('category') || 'all';
+const searchParam = Astro.url.searchParams.get('q') || '';
+const sortParam = Astro.url.searchParams.get('sort') || '';
+
+const [games, categories, settings] = await Promise.all([
+  fetchPublishedGames({
+    category: categoryParam,
+    q: searchParam,
+    sort: sortParam,
+  }),
   fetchCategories(),
+  fetchSiteSettings(),
 ]);
+
+const activeCategoryObj = categories.find(
+  (c) => c.slug.toLowerCase() === categoryParam.toLowerCase()
+);
+
+let gridTitle = 'All Games';
+if (searchParam.trim()) {
+  gridTitle = `Search: "${searchParam.trim()}"`;
+} else if (activeCategoryObj) {
+  gridTitle = `${activeCategoryObj.name} Games`;
+} else if (categoryParam !== 'all') {
+  gridTitle = `${categoryParam} Games`;
+} else if (sortParam === 'popular') {
+  gridTitle = 'Trending Games';
+} else if (sortParam === 'new') {
+  gridTitle = 'New Games';
+}
+
+const siteUrl = (settings.site_url || Astro.url.origin).replace(/\/+$/, '');
+const pageTitle = activeCategoryObj
+  ? `${activeCategoryObj.name} Games - Play Free Online on ${settings.site_name}`
+  : settings.meta_title;
+
+const pageDesc = activeCategoryObj?.description || settings.meta_description;
+
+const structuredData = [
+  {
+    '@type': 'WebSite',
+    name: settings.site_name,
+    url: siteUrl,
+    potentialAction: {
+      '@type': 'SearchAction',
+      target: `${siteUrl}/?q={search_term_string}`,
+      'query-input': 'required name=search_term_string',
+    },
+  },
+];
 ---
 
-<Layout title="OG Games - Free Online Browser Games">
+<Layout
+  title={pageTitle}
+  description={pageDesc}
+  canonicalUrl={categoryParam !== 'all' ? `${siteUrl}/?category=${encodeURIComponent(categoryParam)}` : `${siteUrl}/`}
+  structuredData={structuredData}
+>
   <div class="home-page-content">
-    <CategoryBar categories={categories} />
-    <GameGrid games={allGames} title="All Games" />
+    {settings.show_category_bar !== 'false' && (
+      <CategoryBar categories={categories} activeCategory={categoryParam} />
+    )}
+    <GameGrid games={games} title={gridTitle} />
   </div>
 </Layout>
 

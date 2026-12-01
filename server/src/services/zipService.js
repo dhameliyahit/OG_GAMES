@@ -2,6 +2,7 @@ import AdmZip from 'adm-zip';
 import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { getCachedSettings } from '../routes/settings.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -138,8 +139,11 @@ export const processGameZip = async (zipBuffer, gameSlug) => {
   const zip = new AdmZip(zipBuffer);
   zip.extractAllTo(outputDir, true);
 
-  // Apply auto-healer across all extracted files
-  autoHealGamePackage(outputDir);
+  // Apply auto-healer when enabled in platform settings
+  const settings = getCachedSettings();
+  if (settings.auto_healer_enabled !== 'false') {
+    autoHealGamePackage(outputDir);
+  }
 
   let relativeGamePath = `/games/${gameSlug}/index.html`;
   const rootIndexPath = path.join(outputDir, 'index.html');

@@ -13,8 +13,9 @@ if (!fs.existsSync(dataDir)) {
 
 const dbPath = path.join(dataDir, 'oggames.db');
 const db = new DatabaseSync(dbPath);
+db.exec('PRAGMA foreign_keys = ON;');
 
-// Initialize tables
+// Initialize core tables
 db.exec(`
   CREATE TABLE IF NOT EXISTS categories (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -30,15 +31,26 @@ db.exec(`
     title TEXT NOT NULL,
     slug TEXT UNIQUE NOT NULL,
     description TEXT DEFAULT '',
+    developer TEXT DEFAULT '',
+    release_date TEXT DEFAULT '',
+    game_engine TEXT DEFAULT 'HTML5 / Canvas',
+    platforms TEXT DEFAULT 'Browser (Desktop, Mobile, Tablet)',
+    orientation TEXT DEFAULT 'Landscape',
+    tags TEXT DEFAULT '',
+    controls TEXT DEFAULT '[]',
+    source_type TEXT DEFAULT 'zip',
+    source_url TEXT DEFAULT '',
     category_id INTEGER,
     thumbnail TEXT DEFAULT '',
     game_path TEXT NOT NULL,
-    status TEXT DEFAULT 'draft', -- 'draft', 'testing', 'published', 'archived'
+    status TEXT DEFAULT 'testing',
     plays_count INTEGER DEFAULT 0,
+    likes_count INTEGER DEFAULT 0,
+    dislikes_count INTEGER DEFAULT 0,
     is_featured INTEGER DEFAULT 0,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY (category_id) REFERENCES categories(id)
+    FOREIGN KEY (category_id) REFERENCES categories(id) ON DELETE SET NULL
   );
 
   CREATE TABLE IF NOT EXISTS game_categories (
@@ -48,15 +60,44 @@ db.exec(`
     FOREIGN KEY (game_id) REFERENCES games(id) ON DELETE CASCADE,
     FOREIGN KEY (category_id) REFERENCES categories(id) ON DELETE CASCADE
   );
+
+  CREATE TABLE IF NOT EXISTS site_settings (
+    key TEXT PRIMARY KEY,
+    value TEXT DEFAULT '',
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+  );
 `);
 
-// Seed default categories if empty
-const countQuery = db.prepare('SELECT COUNT(*) as count FROM categories');
-const { count } = countQuery.get();
+// Safe forward migrations for games table
+const existingCols = new Set(
+  db.prepare('PRAGMA table_info(games)').all().map((col) => col.name)
+);
 
+const requiredGameCols = [
+  ['developer', "TEXT DEFAULT ''"],
+  ['release_date', "TEXT DEFAULT ''"],
+  ['game_engine', "TEXT DEFAULT 'HTML5 / Canvas'"],
+  ['platforms', "TEXT DEFAULT 'Browser (Desktop, Mobile, Tablet)'"],
+  ['orientation', "TEXT DEFAULT 'Landscape'"],
+  ['tags', "TEXT DEFAULT ''"],
+  ['controls', "TEXT DEFAULT '[]'"],
+  ['source_type', "TEXT DEFAULT 'zip'"],
+  ['source_url', "TEXT DEFAULT ''"],
+  ['likes_count', 'INTEGER DEFAULT 0'],
+  ['dislikes_count', 'INTEGER DEFAULT 0'],
+];
+
+for (const [colName, colDef] of requiredGameCols) {
+  if (!existingCols.has(colName)) {
+    db.exec(`ALTER TABLE games ADD COLUMN ${colName} ${colDef};`);
+  }
+}
+
+// Seed base categories only when categories table is empty
+const { count } = db.prepare('SELECT COUNT(*) as count FROM categories').get();
 if (count === 0) {
   const insertCat = db.prepare('INSERT INTO categories (name, slug, icon, description) VALUES (?, ?, ?, ?)');
-  const defaultCats = [
+  const baseCats = [
     ['Action', 'action', 'bi-lightning', 'Fast-paced action and combat games'],
     ['Racing', 'racing', 'bi-car-front', 'High speed car and motorcycle racing'],
     ['Puzzle', 'puzzle', 'bi-puzzle', 'Brain teasers, matching, and logic games'],
@@ -64,10 +105,30 @@ if (count === 0) {
     ['Shooter', 'shooter', 'bi-crosshair', 'FPS, battle royale and target shooting'],
     ['Adventure', 'adventure', 'bi-compass', 'Exploration, story, and roleplay games']
   ];
-
-  for (const cat of defaultCats) {
+  for (const cat of baseCats) {
     insertCat.run(...cat);
   }
+}
+
+// Seed default site settings if missing
+const defaultSettings = {
+  site_name: 'OG Games',
+  tagline: 'Play Free Online Web Games',
+  site_url: 'https://oggames.duckdns.org',
+  meta_title: 'OG Games - Free Online Browser Games',
+  meta_description: 'Play instant HTML5 & WebGL browser games for free on desktop and mobile. No downloads required.',
+  ga_measurement_id: '',
+  adsense_client_id: '',
+  adsense_slot_id: '',
+  adsense_enabled: 'false',
+  show_category_bar: 'true',
+  show_play_next: 'true',
+  auto_healer_enabled: 'true',
+};
+
+const insertSetting = db.prepare('INSERT OR IGNORE INTO site_settings (key, value) VALUES (?, ?)');
+for (const [k, v] of Object.entries(defaultSettings)) {
+  insertSetting.run(k, v);
 }
 
 export default db;

@@ -3,6 +3,7 @@ import SITE_SETTING from '../../configs/siteSettings';
 import { Icon } from 'astro-icon/components';
 
 const { colors } = SITE_SETTING;
+const searchQuery = Astro.url.searchParams.get('q') || '';
 ---
 
 <header class="cg-header">
@@ -13,6 +14,7 @@ const { colors } = SITE_SETTING;
       class="menu-toggle-btn"
       aria-label="Toggle sidebar"
       aria-expanded="false"
+      type="button"
     >
       <Icon name="lucide:align-left" class="w-5 h-5" />
     </button>
@@ -25,12 +27,14 @@ const { colors } = SITE_SETTING;
     </a>
   </div>
 
-  <!-- Center: Simple Flat Pill Search -->
+  <!-- Center: Search -->
   <div class="header-center">
-    <form class="search-pill" role="search">
+    <form class="search-pill" role="search" action="/" method="get">
       <input
         id="search-input"
+        name="q"
         type="text"
+        value={searchQuery}
         placeholder="Search games and categories"
         autocomplete="off"
         class="search-input"
@@ -41,39 +45,24 @@ const { colors } = SITE_SETTING;
     </form>
   </div>
 
-  <!-- Right: Circular Action Buttons + Pill CTA -->
+  <!-- Right: Saved Games -->
   <div class="header-right">
-    <!-- Saved Games Button -->
     <div class="dropdown-anchor">
-      <button id="btn-toggle-saved" class="circle-btn" title="Saved Games" aria-label="Saved Games">
+      <button id="btn-toggle-saved" class="circle-btn" title="Saved Games" aria-label="Saved Games" type="button">
         <Icon name="lucide:bookmark" class="w-4 h-4 fill-current" />
+        <span id="saved-count-badge" class="count-badge hidden">0</span>
       </button>
 
       <div id="saved-dropdown" class="simple-popover hidden">
         <div class="popover-head">
-          <span>Saved Games (1)</span>
-          <button id="close-saved-btn" class="close-btn">&times;</button>
+          <span id="saved-popover-title">Saved Games (0)</span>
+          <button id="close-saved-btn" class="close-btn" type="button">&times;</button>
         </div>
-        <a href="/games/sunset-rush/index.html" class="saved-item">
-          <img
-            src="https://images.unsplash.com/photo-1511919884226-fd3cad34687c?w=100&auto=format&fit=crop&q=80"
-            alt="Sunset Rush"
-          />
-          <div class="saved-info">
-            <div class="saved-title">Sunset Rush 3D</div>
-            <div class="saved-sub">3D Racing</div>
-          </div>
-          <span class="play-badge">Play</span>
-        </a>
+        <div id="saved-games-list" class="saved-games-list">
+          <p class="saved-empty">No saved games yet. Click Save on any game page.</p>
+        </div>
       </div>
     </div>
-
-    <!-- Notifications Button with Red Count Badge -->
-    <button id="btn-toggle-notifs" class="circle-btn" title="Notifications" aria-label="Notifications">
-      <Icon name="lucide:bell" class="w-4 h-4 fill-current" />
-      <span class="red-badge">1</span>
-    </button>
-
   </div>
 </header>
 
@@ -101,7 +90,6 @@ const { colors } = SITE_SETTING;
     backdrop-filter: blur(12px);
   }
 
-  /* Left */
   .header-left {
     display: flex;
     align-items: center;
@@ -153,7 +141,6 @@ const { colors } = SITE_SETTING;
     font-family: 'Space Grotesk', sans-serif;
   }
 
-  /* Center Search */
   .header-center {
     flex: 1;
     max-width: 480px;
@@ -202,7 +189,6 @@ const { colors } = SITE_SETTING;
     color: #fff;
   }
 
-  /* Right Actions */
   .header-right {
     display: flex;
     align-items: center;
@@ -235,7 +221,7 @@ const { colors } = SITE_SETTING;
     background: #343746;
   }
 
-  .red-badge {
+  .count-badge {
     position: absolute;
     top: -2px;
     right: -2px;
@@ -243,7 +229,7 @@ const { colors } = SITE_SETTING;
     height: 16px;
     padding: 0 4px;
     border-radius: 9999px;
-    background: #EF4444;
+    background: #684AFC;
     color: #fff;
     font-size: 0.65rem;
     font-weight: 700;
@@ -253,26 +239,10 @@ const { colors } = SITE_SETTING;
     box-shadow: 0 0 0 2px rgba(19, 20, 30, 0.98);
   }
 
-  .cta-pill-btn {
-    height: 36px;
-    padding: 0 16px;
-    border-radius: 9999px;
-    background: var(--accentColor);
-    color: #13141E;
-    font-size: 0.84rem;
-    font-weight: 700;
-    text-decoration: none;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    margin-left: 4px;
+  .count-badge.hidden {
+    display: none;
   }
 
-  .cta-pill-btn:hover {
-    filter: brightness(1.06);
-  }
-
-  /* Simple Flat Popover */
   .simple-popover {
     position: absolute;
     top: calc(100% + 8px);
@@ -283,6 +253,7 @@ const { colors } = SITE_SETTING;
     border-radius: 12px;
     padding: 12px;
     z-index: 100;
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
   }
 
   .simple-popover.hidden {
@@ -310,7 +281,22 @@ const { colors } = SITE_SETTING;
     line-height: 1;
   }
 
-  .saved-item {
+  .saved-games-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 260px;
+    overflow-y: auto;
+  }
+
+  .saved-empty {
+    margin: 8px 0;
+    font-size: 0.78rem;
+    color: #9CA3AF;
+    text-align: center;
+  }
+
+  :global(.saved-item) {
     display: flex;
     align-items: center;
     gap: 10px;
@@ -319,37 +305,40 @@ const { colors } = SITE_SETTING;
     text-decoration: none;
   }
 
-  .saved-item:hover {
+  :global(.saved-item:hover) {
     background: #282A36;
   }
 
-  .saved-item img {
+  :global(.saved-item img) {
     width: 40px;
-    height: 40px;
+    height: 32px;
     border-radius: 6px;
     object-fit: cover;
   }
 
-  .saved-info {
+  :global(.saved-info) {
     flex: 1;
     min-width: 0;
   }
 
-  .saved-title {
+  :global(.saved-title) {
     font-size: 0.82rem;
     font-weight: 600;
     color: #fff;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
-  .saved-sub {
+  :global(.saved-sub) {
     font-size: 0.72rem;
     color: #9CA3AF;
   }
 
-  .play-badge {
+  :global(.play-badge) {
     font-size: 0.72rem;
     font-weight: 700;
-    background: var(--accentColor);
+    background: var(--accentColor, #E3FFAE);
     color: #13141E;
     padding: 3px 10px;
     border-radius: 9999px;
@@ -366,7 +355,73 @@ const { colors } = SITE_SETTING;
   const savedBtn = document.getElementById('btn-toggle-saved');
   const closeSavedBtn = document.getElementById('close-saved-btn');
   const savedDropdown = document.getElementById('saved-dropdown');
+  const savedListEl = document.getElementById('saved-games-list');
+  const savedTitleEl = document.getElementById('saved-popover-title');
+  const savedBadgeEl = document.getElementById('saved-count-badge');
   const sidebarToggleBtn = document.getElementById('sidebar-toggle-btn');
+
+  interface SavedGameEntry {
+    slug: string;
+    title: string;
+    thumbnail?: string;
+    category?: string;
+  }
+
+  const renderSavedGames = () => {
+    if (!savedListEl || !savedTitleEl || !savedBadgeEl) return;
+    let list: SavedGameEntry[] = [];
+    try {
+      const parsed = JSON.parse(localStorage.getItem('og-saved-games') || '[]');
+      if (Array.isArray(parsed)) list = parsed;
+    } catch {
+      list = [];
+    }
+
+    savedTitleEl.textContent = `Saved Games (${list.length})`;
+    savedBadgeEl.textContent = String(list.length);
+    savedBadgeEl.classList.toggle('hidden', list.length === 0);
+
+    if (list.length === 0) {
+      savedListEl.innerHTML = '<p class="saved-empty">No saved games yet. Click Save on any game page.</p>';
+      return;
+    }
+
+    savedListEl.innerHTML = '';
+    list.forEach((item) => {
+      const link = document.createElement('a');
+      link.href = `/game/${encodeURIComponent(item.slug)}`;
+      link.className = 'saved-item';
+
+      if (item.thumbnail) {
+        const img = document.createElement('img');
+        img.src = item.thumbnail;
+        img.alt = item.title;
+        link.appendChild(img);
+      }
+
+      const info = document.createElement('div');
+      info.className = 'saved-info';
+      const titleDiv = document.createElement('div');
+      titleDiv.className = 'saved-title';
+      titleDiv.textContent = item.title;
+      const subDiv = document.createElement('div');
+      subDiv.className = 'saved-sub';
+      subDiv.textContent = item.category || 'Game';
+      info.appendChild(titleDiv);
+      info.appendChild(subDiv);
+      link.appendChild(info);
+
+      const badge = document.createElement('span');
+      badge.className = 'play-badge';
+      badge.textContent = 'Play';
+      link.appendChild(badge);
+
+      savedListEl.appendChild(link);
+    });
+  };
+
+  renderSavedGames();
+  window.addEventListener('saved-games-updated', renderSavedGames);
 
   savedBtn?.addEventListener('click', (e) => {
     e.stopPropagation();
@@ -378,12 +433,11 @@ const { colors } = SITE_SETTING;
   });
 
   document.addEventListener('click', (e) => {
-    if (savedDropdown && !savedDropdown.contains(e.target as Node) && e.target !== savedBtn) {
+    if (savedDropdown && !savedDropdown.contains(e.target as Node) && !savedBtn?.contains(e.target as Node)) {
       savedDropdown.classList.add('hidden');
     }
   });
 
-  // Trigger sidebar expand/collapse
   sidebarToggleBtn?.addEventListener('click', () => {
     window.dispatchEvent(new CustomEvent('toggle-sidebar'));
   });

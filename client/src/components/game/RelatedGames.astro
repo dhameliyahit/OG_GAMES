@@ -30,7 +30,7 @@ const { games = [], title = 'You Might Also Like' } = Astro.props;
           category={g.category_names ? g.category_names.split(',')[0].trim() : 'Popular'}
           thumbnail={g.thumbnail}
           gamePath={g.game_path}
-          votes={g.plays_count ? `${g.plays_count}` : '1.2K'}
+          votes={String(g.plays_count || 0)}
         />
       ))}
     </div>

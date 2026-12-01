@@ -6,6 +6,8 @@ import AdminLayout from './components/AdminLayout';
 import DashboardPage from './pages/DashboardPage';
 import GamesPage from './pages/GamesPage';
 import CategoriesPage from './pages/CategoriesPage';
+import SourcesPage from './pages/SourcesPage';
+import SettingsPage from './pages/SettingsPage';
 
 const ProtectedRoute = ({ children }) => {
   const { isAuthenticated } = useAuth();
@@ -30,7 +32,8 @@ function App() {
             <Route index element={<DashboardPage />} />
             <Route path="games" element={<GamesPage />} />
             <Route path="categories" element={<CategoriesPage />} />
-            <Route path="settings" element={<DashboardPage />} />
+            <Route path="sources" element={<SourcesPage />} />
+            <Route path="settings" element={<SettingsPage />} />
           </Route>
 
           <Route path="*" element={<Navigate to="/" replace />} />

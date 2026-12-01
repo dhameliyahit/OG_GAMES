@@ -1,1 +1,0 @@
-// Itch hotlink protection neutralized

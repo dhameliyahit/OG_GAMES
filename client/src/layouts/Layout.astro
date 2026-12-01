@@ -2,29 +2,106 @@
 import SITE_SETTING from '../configs/siteSettings';
 import Header from '../components/layout/Header.astro';
 import Sidebar from '../components/layout/Sidebar.astro';
+import { fetchSiteSettings } from '../services/gameService';
 
 interface Props {
   title?: string;
   description?: string;
+  canonicalUrl?: string;
+  ogImage?: string;
+  ogType?: string;
+  keywords?: string;
+  structuredData?: Record<string, any> | Array<Record<string, any>>;
 }
 
+const settings = await fetchSiteSettings();
+const { colors } = SITE_SETTING;
+
+const siteName = settings.site_name || SITE_SETTING.siteTitle;
+const baseUrl = (settings.site_url || Astro.url.origin).replace(/\/+$/, '');
+
 const {
-  title = `${SITE_SETTING.siteTitle} - Premium Free Web Games`,
-  description = "Play high performance free web browser games on OG Games with instant play and smooth 3D visuals.",
+  title = settings.meta_title || `${siteName} - Free Online Browser Games`,
+  description = settings.meta_description || 'Play high performance free web browser games instantly with no downloads required.',
+  canonicalUrl = `${baseUrl}${Astro.url.pathname}`,
+  ogImage = '',
+  ogType = 'website',
+  keywords = 'free online games, html5 games, browser games, webgl games, instant play games',
+  structuredData,
 } = Astro.props;
 
-const { colors } = SITE_SETTING;
+const resolvedOgImage = ogImage
+  ? (ogImage.startsWith('http') ? ogImage : `${baseUrl}${ogImage.startsWith('/') ? '' : '/'}${ogImage}`)
+  : `${baseUrl}/favicon.svg`;
+
+const gaId = settings.ga_measurement_id?.trim() || '';
+const adsenseEnabled = settings.adsense_enabled === 'true';
+const adsenseClientId = settings.adsense_client_id?.trim() || '';
 ---
 
 <!doctype html>
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="generator" content={Astro.generator} />
+    <meta name="theme-color" content="#0F1117" />
+
+    <!-- Primary SEO Meta -->
     <title>{title}</title>
     <meta name="description" content={description} />
+    <meta name="keywords" content={keywords} />
+    <meta name="robots" content="index, follow, max-image-preview:large" />
+    <link rel="canonical" href={canonicalUrl} />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+
+    <!-- Open Graph / Facebook -->
+    <meta property="og:site_name" content={siteName} />
+    <meta property="og:type" content={ogType} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonicalUrl} />
+    <meta property="og:image" content={resolvedOgImage} />
+
+    <!-- Twitter Card -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={resolvedOgImage} />
+
+    <!-- Schema.org Structured Data (JSON-LD) -->
+    {structuredData && (
+      <script
+        is:inline
+        type="application/ld+json"
+        set:html={JSON.stringify(
+          Array.isArray(structuredData)
+            ? { '@context': 'https://schema.org', '@graph': structuredData }
+            : { '@context': 'https://schema.org', ...structuredData }
+        )}
+      />
+    )}
+
+    <!-- Google Analytics 4 (configured dynamically via Admin Settings) -->
+    {gaId && (
+      <>
+        <script is:inline async src={`https://www.googletagmanager.com/gtag/js?id=${gaId}`}></script>
+        <script
+          is:inline
+          set:html={`window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','${gaId}');`}
+        />
+      </>
+    )}
+
+    <!-- Google AdSense (configured dynamically via Admin Settings) -->
+    {adsenseEnabled && adsenseClientId && (
+      <script
+        is:inline
+        async
+        src={`https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${adsenseClientId}`}
+        crossorigin="anonymous"
+      ></script>
+    )}
 
     <!-- Google Fonts: Plus Jakarta Sans & Space Grotesk -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -44,7 +121,7 @@ const { colors } = SITE_SETTING;
       *, *::before, *::after {
         box-sizing: border-box;
       }
-      
+
       html, body {
         margin: 0;
         padding: 0;
@@ -61,7 +138,6 @@ const { colors } = SITE_SETTING;
         font-family: 'Space Grotesk', 'Plus Jakarta Sans', sans-serif;
       }
 
-      /* Premium Slim Scrollbar */
       ::-webkit-scrollbar {
         width: 6px;
         height: 6px;
@@ -87,7 +163,6 @@ const { colors } = SITE_SETTING;
         position: relative;
       }
 
-      /* Ambient Neon Lighting in Background */
       .ambient-glow-1 {
         position: fixed;
         top: -120px;
@@ -143,18 +218,14 @@ const { colors } = SITE_SETTING;
   </head>
   <body>
     <div class="app-layout">
-      <!-- Ambient Lighting -->
       <div class="ambient-glow-1"></div>
       <div class="ambient-glow-2"></div>
 
-      <!-- Header matching Image 1 -->
       <Header />
 
       <div class="app-body">
-        <!-- Sidebar matching Image 2 -->
         <Sidebar />
 
-        <!-- Main Content Area -->
         <main class="app-main">
           <slot />
         </main>

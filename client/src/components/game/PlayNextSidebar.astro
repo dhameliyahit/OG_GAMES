@@ -9,68 +9,6 @@ interface Props {
 }
 
 const { games = [], title = 'Play next' } = Astro.props;
-
-// Rich fallback cards when fewer games are published
-const fallbackGames: Game[] = [
-  {
-    id: 901,
-    title: 'Drift Hunters 3D',
-    slug: 'sunset-car-racing-game',
-    thumbnail: 'https://images.unsplash.com/photo-1511919884226-fd3cad34687c?w=360&auto=format&fit=crop&q=80',
-    category_names: 'Drifting, Car',
-  },
-  {
-    id: 902,
-    title: 'Highway Speed Racer',
-    slug: 'sunset-car-racing-game',
-    thumbnail: 'https://images.unsplash.com/photo-1503376780353-7e6692767b70?w=360&auto=format&fit=crop&q=80',
-    category_names: 'Racing, 3D',
-  },
-  {
-    id: 903,
-    title: 'Cyber Kart GP',
-    slug: 'sunset-car-racing-game',
-    thumbnail: 'https://images.unsplash.com/photo-1568605117036-5fe5e7bab0b7?w=360&auto=format&fit=crop&q=80',
-    category_names: 'Kart, Action',
-  },
-  {
-    id: 904,
-    title: 'Asphalt Burnout',
-    slug: 'sunset-car-racing-game',
-    thumbnail: 'https://images.unsplash.com/photo-1552519507-da3b142c6e3d?w=360&auto=format&fit=crop&q=80',
-    category_names: 'Racing, Speed',
-  },
-  {
-    id: 905,
-    title: 'Nitro Desert Rush',
-    slug: 'sunset-car-racing-game',
-    thumbnail: 'https://images.unsplash.com/photo-1542282088-72c9c27ed0cd?w=360&auto=format&fit=crop&q=80',
-    category_names: 'Offroad, 4x4',
-  },
-  {
-    id: 906,
-    title: 'Moto X Extreme',
-    slug: 'sunset-car-racing-game',
-    thumbnail: 'https://images.unsplash.com/photo-1558981403-c5f9899a28bc?w=360&auto=format&fit=crop&q=80',
-    category_names: 'Motorcycle',
-  },
-  {
-    id: 907,
-    title: 'Neon Horizon 2026',
-    slug: 'sunset-car-racing-game',
-    thumbnail: 'https://images.unsplash.com/photo-1508974239320-0a029497e820?w=360&auto=format&fit=crop&q=80',
-    category_names: 'Arcade, 3D',
-  },
-  {
-    id: 908,
-    title: 'Night Street Drift',
-    slug: 'sunset-car-racing-game',
-    thumbnail: 'https://images.unsplash.com/photo-1514316454349-750a7fd3da3a?w=360&auto=format&fit=crop&q=80',
-    category_names: 'Drifting, Night',
-  },
-];
-
-const displayList = games && games.length > 0 ? games : fallbackGames;
 ---
 
 <aside class="cg-play-next-sidebar" aria-label="Play next games">
@@ -78,37 +16,44 @@ const displayList = games && games.length > 0 ? games : fallbackGames;
     <h2 class="sidebar-title">{title}</h2>
   </div>
 
-  <div class="play-next-grid">
-    {displayList.map((g) => {
-      const thumb = g.thumbnail ? getAssetUrl(g.thumbnail) : '';
-      const primaryCat = g.category_names ? g.category_names.split(',')[0].trim() : 'Game';
+  {games.length === 0 ? (
+    <div class="play-next-empty">
+      <Icon name="lucide:gamepad-2" class="w-7 h-7 text-slate-600 mb-2" />
+      <p>More games will appear here as you publish them.</p>
+    </div>
+  ) : (
+    <div class="play-next-grid">
+      {games.map((g) => {
+        const thumb = g.thumbnail ? getAssetUrl(g.thumbnail) : '';
+        const primaryCat = g.category_names ? g.category_names.split(',')[0].trim() : 'Game';
 
-      return (
-        <a href={`/game/${g.slug}`} class="next-card" title={`Play ${g.title}`}>
-          <div class="card-media">
-            {thumb ? (
-              <img src={thumb} alt={g.title} loading="lazy" />
-            ) : (
-              <div class="card-placeholder">
-                <Icon name="lucide:gamepad-2" class="w-6 h-6 text-slate-500" />
-              </div>
-            )}
-            
-            <div class="hover-play-veil">
-              <div class="hover-play-circle">
-                <Icon name="lucide:play" class="w-4 h-4 fill-white text-white ml-0.5" />
+        return (
+          <a href={`/game/${g.slug}`} class="next-card" title={`Play ${g.title}`}>
+            <div class="card-media">
+              {thumb ? (
+                <img src={thumb} alt={g.title} loading="lazy" />
+              ) : (
+                <div class="card-placeholder">
+                  <Icon name="lucide:gamepad-2" class="w-6 h-6 text-slate-500" />
+                </div>
+              )}
+
+              <div class="hover-play-veil">
+                <div class="hover-play-circle">
+                  <Icon name="lucide:play" class="w-4 h-4 fill-white text-white ml-0.5" />
+                </div>
               </div>
             </div>
-          </div>
 
-          <div class="card-caption">
-            <span class="card-title" title={g.title}>{g.title}</span>
-            <span class="card-cat">{primaryCat}</span>
-          </div>
-        </a>
-      );
-    })}
-  </div>
+            <div class="card-caption">
+              <span class="card-title" title={g.title}>{g.title}</span>
+              <span class="card-cat">{primaryCat}</span>
+            </div>
+          </a>
+        );
+      })}
+    </div>
+  )}
 </aside>
 
 <style>
@@ -132,7 +77,24 @@ const displayList = games && games.length > 0 ? games : fallbackGames;
     letter-spacing: -0.01em;
   }
 
-  /* Dense 2-Column Grid matching CrazyGames */
+  .play-next-empty {
+    background: #141622;
+    border: 1px dashed rgba(255, 255, 255, 0.08);
+    border-radius: 10px;
+    padding: 24px 16px;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    color: #64748b;
+    font-size: 0.78rem;
+  }
+
+  .play-next-empty p {
+    margin: 0;
+    line-height: 1.45;
+  }
+
   .play-next-grid {
     display: grid;
     grid-template-columns: repeat(2, 1fr);

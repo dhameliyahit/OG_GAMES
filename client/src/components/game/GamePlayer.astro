@@ -8,14 +8,33 @@ interface Props {
 }
 
 const { game } = Astro.props;
-const gameUrl = getAssetUrl(game.game_path);
+const gameUrl = game.source_type === 'embed' && game.source_url
+  ? game.source_url
+  : getAssetUrl(game.game_path);
 const displayThumb = game.thumbnail ? getAssetUrl(game.thumbnail) : '';
+const primaryCat = game.category_names ? game.category_names.split(',')[0].trim() : 'Game';
+const apiBase = import.meta.env.DEV ? 'http://localhost:7000/api' : '/api';
+
+const formatCount = (n?: number) => {
+  const num = Number(n || 0);
+  if (num >= 1000000) return `${(num / 1000000).toFixed(1).replace(/\.0$/, '')}M`;
+  if (num >= 1000) return `${(num / 1000).toFixed(1).replace(/\.0$/, '')}K`;
+  return String(num);
+};
 ---
 
-<div class="cg-player-container" id="player-theater-target" data-game-slug={game.slug}>
+<div
+  class="cg-player-container"
+  id="player-theater-target"
+  data-game-slug={game.slug}
+  data-game-title={game.title}
+  data-game-thumb={displayThumb}
+  data-game-cat={primaryCat}
+  data-api-base={apiBase}
+  data-likes={Number(game.likes_count || 0)}
+>
   <!-- 16:9 Interactive Game Stage -->
   <div class="cg-stage" id="stage-frame-box">
-    <!-- CrazyGames-style Loading Screen -->
     <div class="cg-stage-loader" id="stage-loader">
       {displayThumb ? (
         <img src={displayThumb} alt={game.title} class="cg-loader-thumb" />
@@ -25,14 +44,13 @@ const displayThumb = game.thumbnail ? getAssetUrl(game.thumbnail) : '';
         </div>
       )}
       <h2 class="cg-loader-title">{game.title}</h2>
-      
+
       <div class="cg-loader-bar-outer">
         <div class="cg-loader-bar-fill"></div>
       </div>
-      <span class="cg-loader-status">Loading assets...</span>
+      <span class="cg-loader-status">Loading game...</span>
     </div>
 
-    <!-- Live Game Frame -->
     <iframe
       id="game-iframe-el"
       src={gameUrl}
@@ -41,11 +59,16 @@ const displayThumb = game.thumbnail ? getAssetUrl(game.thumbnail) : '';
       loading="eager"
       onload="document.getElementById('stage-loader').style.display='none'"
     ></iframe>
+
+    <!-- Fullscreen Exit Floating Pill (visible only in fullscreen) -->
+    <button id="btn-exit-fullscreen" class="fs-exit-pill" type="button" title="Exit Fullscreen (Esc)">
+      <Icon name="lucide:minimize" class="w-4 h-4" />
+      <span>Exit Fullscreen</span>
+    </button>
   </div>
 
-  <!-- CrazyGames-style Bottom Control Bar -->
+  <!-- Bottom Control Bar -->
   <div class="cg-bottom-bar">
-    <!-- Left: Game Title with Icon -->
     <div class="bar-left">
       {displayThumb ? (
         <img src={displayThumb} alt={game.title} class="bar-thumb" />
@@ -57,48 +80,55 @@ const displayThumb = game.thumbnail ? getAssetUrl(game.thumbnail) : '';
       <span class="bar-title" title={game.title}>{game.title}</span>
     </div>
 
-    <!-- Right: CrazyGames Action Icons -->
     <div class="bar-right">
-      <!-- Like Button with Counter -->
-      <button class="cg-bar-btn" data-action="like" title="I like this">
-        <Icon name="lucide:thumbs-up" class="w-4 h-4" />
-        <span class="like-counter" id="like-count">3M</span>
+      <!-- Like Button with Instagram/YouTube Pop + Burst + Odometer Roll Animation -->
+      <button class="cg-bar-btn like-btn-wrap" data-action="like" title="I like this" type="button">
+        <span class="like-burst-ring" aria-hidden="true">
+          <i class="burst-dot d1"></i>
+          <i class="burst-dot d2"></i>
+          <i class="burst-dot d3"></i>
+          <i class="burst-dot d4"></i>
+          <i class="burst-dot d5"></i>
+          <i class="burst-dot d6"></i>
+        </span>
+        <span class="like-icon-anim">
+          <Icon name="lucide:thumbs-up" class="w-4 h-4" />
+        </span>
+        <span class="count-roller">
+          <span class="like-counter" id="like-count">{formatCount(game.likes_count)}</span>
+        </span>
       </button>
 
       <!-- Dislike Button -->
-      <button class="cg-bar-btn" data-action="dislike" title="I dislike this">
+      <button class="cg-bar-btn" data-action="dislike" title="I dislike this" type="button">
         <Icon name="lucide:thumbs-down" class="w-4 h-4" />
       </button>
 
       <!-- Save / Bookmark Button -->
-      <button class="cg-bar-btn" data-action="save" title="Save to favorites">
+      <button class="cg-bar-btn" data-action="save" title="Save to favorites" type="button">
         <Icon name="lucide:bookmark" class="w-4 h-4" />
       </button>
 
       <!-- Share Button -->
-      <button class="cg-bar-btn" data-action="share" title="Share game" id="btn-share">
+      <button class="cg-bar-btn" data-action="share" title="Share game" id="btn-share" type="button">
         <Icon name="lucide:share-2" class="w-4 h-4" />
       </button>
 
-      <!-- Feedback / Chat Button -->
-      <button class="cg-bar-btn" data-action="feedback" title="Feedback / Report issue">
-        <Icon name="lucide:message-square" class="w-4 h-4" />
+      <!-- Restart Button -->
+      <button class="cg-bar-btn" id="btn-reload" title="Restart game" type="button">
+        <Icon name="lucide:rotate-ccw" class="w-4 h-4" />
       </button>
 
-      <!-- Device Compatibility Indicator -->
-      <div class="cg-bar-btn cg-badge-device" title="Works on Desktop, Mobile & Tablet">
-        <Icon name="lucide:smartphone" class="w-4 h-4 text-slate-400" />
-      </div>
-
       <!-- Volume / Mute Button -->
-      <button class="cg-bar-btn" id="btn-volume" title="Mute/Unmute audio">
+      <button class="cg-bar-btn" id="btn-volume" title="Mute / Unmute" type="button">
         <Icon name="lucide:volume-2" class="w-4 h-4" id="vol-icon-on" />
         <Icon name="lucide:volume-x" class="w-4 h-4 hidden" id="vol-icon-off" />
       </button>
 
       <!-- Fullscreen Button -->
-      <button class="cg-bar-btn cg-btn-fullscreen" id="btn-fullscreen" title="Fullscreen">
-        <Icon name="lucide:maximize" class="w-4 h-4" />
+      <button class="cg-bar-btn cg-btn-fullscreen" id="btn-fullscreen" title="Fullscreen (Press F)" type="button">
+        <Icon name="lucide:maximize" class="w-4 h-4" id="fs-icon-max" />
+        <Icon name="lucide:minimize" class="w-4 h-4 hidden" id="fs-icon-min" />
       </button>
     </div>
   </div>
@@ -108,80 +138,178 @@ const displayThumb = game.thumbnail ? getAssetUrl(game.thumbnail) : '';
   const player = document.getElementById('player-theater-target');
 
   if (player) {
-    const slug = player.getAttribute('data-game-slug') || 'default';
-    const storageKey = `og-crazygames-${slug}`;
+    const slug = player.getAttribute('data-game-slug') || '';
+    const title = player.getAttribute('data-game-title') || '';
+    const thumb = player.getAttribute('data-game-thumb') || '';
+    const category = player.getAttribute('data-game-cat') || 'Game';
+    const apiBase = player.getAttribute('data-api-base') || '/api';
+    let likesCount = Number(player.getAttribute('data-likes') || '0');
+
+    const storageKey = `og-games-react-${slug}`;
     const iframe = player.querySelector<HTMLIFrameElement>('#game-iframe-el');
     const loader = player.querySelector<HTMLElement>('#stage-loader');
     const stage = player.querySelector<HTMLElement>('#stage-frame-box');
+    const likeBtn = player.querySelector<HTMLButtonElement>('[data-action="like"]');
+    const likeCounterEl = player.querySelector<HTMLElement>('#like-count');
 
-    // LocalStorage helper
-    const readState = () => {
+    const formatCount = (n: number) => {
+      if (n >= 1000000) return `${(n / 1000000).toFixed(1).replace(/\.0$/, '')}M`;
+      if (n >= 1000) return `${(n / 1000).toFixed(1).replace(/\.0$/, '')}K`;
+      return String(Math.max(0, n));
+    };
+
+    // Instagram / YouTube rolling odometer + floating +1 animation
+    const animateLikeRoll = (nextText: string, direction: 'up' | 'down') => {
+      if (!likeCounterEl) return;
+      const prevText = likeCounterEl.textContent || '0';
+      likeCounterEl.textContent = nextText;
+
+      likeCounterEl.classList.remove('roll-up', 'roll-down');
+      void likeCounterEl.offsetWidth; // trigger CSS reflow for clean animation replay
+      if (prevText !== nextText) {
+        likeCounterEl.classList.add(direction === 'up' ? 'roll-up' : 'roll-down');
+      }
+    };
+
+    const triggerLikeBurst = () => {
+      if (!likeBtn) return;
+      likeBtn.classList.remove('bursting');
+      void likeBtn.offsetWidth;
+      likeBtn.classList.add('bursting');
+    };
+
+    const getSavedList = (): Array<{ slug: string; title: string; thumbnail: string; category: string }> => {
       try {
-        return JSON.parse(localStorage.getItem(storageKey) || '{"reaction":null,"saved":false,"likes":3000000}');
+        const parsed = JSON.parse(localStorage.getItem('og-saved-games') || '[]');
+        return Array.isArray(parsed) ? parsed : [];
       } catch {
-        return { reaction: null, saved: false, likes: 3000000 };
+        return [];
       }
     };
 
-    const saveState = (state: any) => {
-      localStorage.setItem(storageKey, JSON.stringify(state));
-      renderState(state);
-    };
+    const isGameSaved = () => getSavedList().some((g) => g.slug === slug);
 
-    const renderState = (state: any) => {
-      const likeBtn = player.querySelector<HTMLButtonElement>('[data-action="like"]');
-      const dislikeBtn = player.querySelector<HTMLButtonElement>('[data-action="dislike"]');
-      const saveBtn = player.querySelector<HTMLButtonElement>('[data-action="save"]');
-      const likeCounter = player.querySelector<HTMLElement>('#like-count');
-
-      likeBtn?.classList.toggle('active', state.reaction === 'like');
-      dislikeBtn?.classList.toggle('active', state.reaction === 'dislike');
-      saveBtn?.classList.toggle('active', !!state.saved);
-
-      if (likeCounter) {
-        likeCounter.textContent = state.reaction === 'like' ? '3.1M' : '3M';
+    const readReaction = (): 'like' | 'dislike' | null => {
+      try {
+        const val = localStorage.getItem(storageKey);
+        return val === 'like' || val === 'dislike' ? val : null;
+      } catch {
+        return null;
       }
     };
 
-    renderState(readState());
+    const renderButtons = (animDir: 'up' | 'down' | null = null) => {
+      const reaction = readReaction();
+      const saved = isGameSaved();
+      likeBtn?.classList.toggle('active', reaction === 'like');
+      player.querySelector<HTMLButtonElement>('[data-action="dislike"]')?.classList.toggle('active', reaction === 'dislike');
+      player.querySelector<HTMLButtonElement>('[data-action="save"]')?.classList.toggle('active', saved);
 
-    // Like / Dislike / Save handlers
+      const formatted = formatCount(likesCount);
+      if (animDir) {
+        animateLikeRoll(formatted, animDir);
+      } else if (likeCounterEl) {
+        likeCounterEl.textContent = formatted;
+      }
+    };
+
+    renderButtons();
+
+    // Increment real play count once per session visit
+    if (slug && !sessionStorage.getItem(`og-played-${slug}`)) {
+      sessionStorage.setItem(`og-played-${slug}`, '1');
+      fetch(`${apiBase}/games/${encodeURIComponent(slug)}/play`, { method: 'POST' }).catch(() => {});
+    }
+
+    // Action handlers
     player.querySelectorAll<HTMLButtonElement>('[data-action]').forEach((btn) => {
       btn.addEventListener('click', async () => {
         const action = btn.dataset.action;
-        const state = readState();
 
-        if (action === 'like') {
-          state.reaction = state.reaction === 'like' ? null : 'like';
-          saveState(state);
-        } else if (action === 'dislike') {
-          state.reaction = state.reaction === 'dislike' ? null : 'dislike';
-          saveState(state);
+        if (action === 'like' || action === 'dislike') {
+          const prev = readReaction();
+          let apiAction = '';
+          let animDir: 'up' | 'down' = 'up';
+
+          if (action === 'like') {
+            if (prev === 'like') {
+              apiAction = 'unlike';
+              localStorage.removeItem(storageKey);
+              likesCount = Math.max(0, likesCount - 1);
+              animDir = 'down';
+            } else if (prev === 'dislike') {
+              apiAction = 'switch_to_like';
+              localStorage.setItem(storageKey, 'like');
+              likesCount += 1;
+              triggerLikeBurst();
+            } else {
+              apiAction = 'like';
+              localStorage.setItem(storageKey, 'like');
+              likesCount += 1;
+              triggerLikeBurst();
+            }
+          } else {
+            if (prev === 'dislike') {
+              apiAction = 'undislike';
+              localStorage.removeItem(storageKey);
+            } else if (prev === 'like') {
+              apiAction = 'switch_to_dislike';
+              localStorage.setItem(storageKey, 'dislike');
+              likesCount = Math.max(0, likesCount - 1);
+              animDir = 'down';
+            } else {
+              apiAction = 'dislike';
+              localStorage.setItem(storageKey, 'dislike');
+            }
+          }
+
+          renderButtons(animDir);
+
+          try {
+            const res = await fetch(`${apiBase}/games/${encodeURIComponent(slug)}/react`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ action: apiAction }),
+            });
+            if (res.ok) {
+              const data = await res.json();
+              if (typeof data.likes_count === 'number') {
+                likesCount = data.likes_count;
+                if (likeCounterEl) likeCounterEl.textContent = formatCount(likesCount);
+              }
+            }
+          } catch {}
         } else if (action === 'save') {
-          state.saved = !state.saved;
-          saveState(state);
+          let list = getSavedList();
+          if (isGameSaved()) {
+            list = list.filter((g) => g.slug !== slug);
+          } else {
+            list.unshift({ slug, title, thumbnail: thumb, category });
+          }
+          localStorage.setItem('og-saved-games', JSON.stringify(list));
+          renderButtons();
+          window.dispatchEvent(new CustomEvent('saved-games-updated'));
         } else if (action === 'share') {
           try {
             if (navigator.share) {
-              await navigator.share({
-                title: document.title,
-                url: window.location.href,
-              });
+              await navigator.share({ title: document.title, url: window.location.href });
             } else {
               await navigator.clipboard.writeText(window.location.href);
               btn.classList.add('copied');
               setTimeout(() => btn.classList.remove('copied'), 1800);
             }
           } catch {}
-        } else if (action === 'feedback') {
-          alert('Thank you for your feedback! If this game has any issues, our auto-healing engine is monitoring it.');
         }
       });
     });
 
-    // Fullscreen support
-    const fullscreenBtn = player.querySelector('#btn-fullscreen');
-    fullscreenBtn?.addEventListener('click', async () => {
+    // Fullscreen toggle + F shortcut + floating Exit button
+    const fsBtn = player.querySelector('#btn-fullscreen');
+    const fsExitBtn = player.querySelector('#btn-exit-fullscreen');
+    const fsIconMax = player.querySelector('#fs-icon-max');
+    const fsIconMin = player.querySelector('#fs-icon-min');
+
+    const toggleFullscreen = async () => {
       try {
         if (!document.fullscreenElement) {
           await stage?.requestFullscreen();
@@ -191,9 +319,38 @@ const displayThumb = game.thumbnail ? getAssetUrl(game.thumbnail) : '';
       } catch (err) {
         console.error('Fullscreen error:', err);
       }
+    };
+
+    fsBtn?.addEventListener('click', toggleFullscreen);
+    fsExitBtn?.addEventListener('click', toggleFullscreen);
+
+    document.addEventListener('fullscreenchange', () => {
+      const isFs = Boolean(document.fullscreenElement);
+      fsIconMax?.classList.toggle('hidden', isFs);
+      fsIconMin?.classList.toggle('hidden', !isFs);
     });
 
-    // Volume mute toggle
+    document.addEventListener('keydown', (e) => {
+      if (
+        e.key.toLowerCase() === 'f' &&
+        !['INPUT', 'TEXTAREA'].includes((e.target as HTMLElement)?.tagName)
+      ) {
+        toggleFullscreen();
+      }
+    });
+
+    // Restart
+    player.querySelector('#btn-reload')?.addEventListener('click', () => {
+      if (!iframe) return;
+      if (loader) loader.style.display = 'flex';
+      const currentUrl = iframe.src;
+      iframe.src = 'about:blank';
+      setTimeout(() => {
+        iframe.src = currentUrl;
+      }, 100);
+    });
+
+    // Mute/Unmute
     const volumeBtn = player.querySelector('#btn-volume');
     const volOn = player.querySelector('#vol-icon-on');
     const volOff = player.querySelector('#vol-icon-off');
@@ -205,13 +362,16 @@ const displayThumb = game.thumbnail ? getAssetUrl(game.thumbnail) : '';
       volOff?.classList.toggle('hidden', !isMuted);
 
       try {
-        if (iframe && iframe.contentWindow) {
-          iframe.contentWindow.postMessage({ type: 'toggle-sound', muted: isMuted }, '*');
+        const doc = iframe?.contentDocument;
+        if (doc) {
+          doc.querySelectorAll('audio, video').forEach((el) => {
+            (el as HTMLMediaElement).muted = isMuted;
+          });
         }
+        iframe?.contentWindow?.postMessage({ type: 'toggle-sound', muted: isMuted }, '*');
       } catch {}
     });
 
-    // Loader fallback timeout
     setTimeout(() => {
       if (loader) loader.style.display = 'none';
     }, 4500);
@@ -229,7 +389,6 @@ const displayThumb = game.thumbnail ? getAssetUrl(game.thumbnail) : '';
     box-sizing: border-box;
   }
 
-  /* 16:9 Canvas Stage with viewport-fitting height */
   .cg-stage {
     position: relative;
     width: 100%;
@@ -246,7 +405,36 @@ const displayThumb = game.thumbnail ? getAssetUrl(game.thumbnail) : '';
     border: none;
   }
 
-  /* CrazyGames Loading Screen */
+  .fs-exit-pill {
+    display: none;
+    position: fixed;
+    top: 14px;
+    right: 16px;
+    z-index: 9999;
+    background: rgba(15, 17, 26, 0.78);
+    backdrop-filter: blur(8px);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    color: #fff;
+    padding: 7px 14px;
+    border-radius: 9999px;
+    font-size: 0.78rem;
+    font-weight: 700;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    opacity: 0.35;
+    transition: opacity 0.2s, background 0.2s;
+  }
+
+  .fs-exit-pill:hover {
+    opacity: 1;
+    background: #684afc;
+  }
+
+  #stage-frame-box:fullscreen .fs-exit-pill {
+    display: inline-flex;
+  }
+
   .cg-stage-loader {
     position: absolute;
     inset: 0;
@@ -317,7 +505,6 @@ const displayThumb = game.thumbnail ? getAssetUrl(game.thumbnail) : '';
     letter-spacing: 0.4px;
   }
 
-  /* CrazyGames Bottom Control Bar */
   .cg-bottom-bar {
     height: 48px;
     background: #141622;
@@ -373,6 +560,7 @@ const displayThumb = game.thumbnail ? getAssetUrl(game.thumbnail) : '';
   }
 
   .cg-bar-btn {
+    position: relative;
     height: 34px;
     min-width: 34px;
     padding: 0 8px;
@@ -405,10 +593,111 @@ const displayThumb = game.thumbnail ? getAssetUrl(game.thumbnail) : '';
     background: rgba(251, 191, 36, 0.15);
   }
 
+  /* Instagram / YouTube Like Pop + Burst + Rolling Number Animations */
+  .like-btn-wrap {
+    overflow: visible;
+  }
+
+  .like-icon-anim {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transform-origin: center;
+  }
+
+  .like-btn-wrap.bursting .like-icon-anim {
+    animation: yt-like-pop 0.52s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+
+  .like-btn-wrap.active .like-icon-anim svg {
+    fill: currentColor;
+  }
+
+  @keyframes yt-like-pop {
+    0% { transform: scale(1) rotate(0deg); }
+    30% { transform: scale(1.42) rotate(-14deg); }
+    65% { transform: scale(0.92) rotate(5deg); }
+    100% { transform: scale(1) rotate(0deg); }
+  }
+
+  .like-burst-ring {
+    position: absolute;
+    left: 16px;
+    top: 50%;
+    width: 0;
+    height: 0;
+    pointer-events: none;
+  }
+
+  .burst-dot {
+    position: absolute;
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    opacity: 0;
+    left: -2px;
+    top: -2px;
+  }
+
+  .d1 { background: #a855f7; --tx: 0px; --ty: -20px; }
+  .d2 { background: #ec4899; --tx: 17px; --ty: -12px; }
+  .d3 { background: #38bdf8; --tx: 17px; --ty: 12px; }
+  .d4 { background: #facc15; --tx: 0px; --ty: 20px; }
+  .d5 { background: #34d399; --tx: -17px; --ty: 12px; }
+  .d6 { background: #fb7185; --tx: -17px; --ty: -12px; }
+
+  .like-btn-wrap.bursting .burst-dot {
+    animation: burst-out 0.58s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  }
+
+  @keyframes burst-out {
+    0% {
+      opacity: 1;
+      transform: translate(0, 0) scale(1.2);
+    }
+    70% {
+      opacity: 0.9;
+    }
+    100% {
+      opacity: 0;
+      transform: translate(var(--tx), var(--ty)) scale(0.2);
+    }
+  }
+
+  .count-roller {
+    display: inline-block;
+    overflow: hidden;
+    height: 16px;
+    line-height: 16px;
+  }
+
+  .like-counter {
+    display: inline-block;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .like-counter.roll-up {
+    animation: roll-up-anim 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .like-counter.roll-down {
+    animation: roll-down-anim 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  @keyframes roll-up-anim {
+    0% { transform: translateY(100%); opacity: 0; }
+    100% { transform: translateY(0); opacity: 1; }
+  }
+
+  @keyframes roll-down-anim {
+    0% { transform: translateY(-100%); opacity: 0; }
+    100% { transform: translateY(0); opacity: 1; }
+  }
+
   .cg-bar-btn.copied::after {
     content: 'Copied!';
     position: absolute;
-    top: -24px;
+    top: -26px;
     background: #684afc;
     color: #fff;
     padding: 2px 6px;
@@ -420,15 +709,10 @@ const displayThumb = game.thumbnail ? getAssetUrl(game.thumbnail) : '';
     color: #684afc;
   }
 
-  .cg-badge-device {
-    cursor: default;
-  }
-
   .hidden {
     display: none !important;
   }
 
-  /* Fullscreen Mode */
   #stage-frame-box:fullscreen {
     width: 100vw;
     height: 100vh;

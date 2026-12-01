@@ -1,57 +1,85 @@
 import React, { useState, useEffect } from 'react';
-import { Row, Col, Card, Button } from 'react-bootstrap';
+import { Row, Col, Card, Button, Table, Badge, ProgressBar, Spinner } from 'react-bootstrap';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { BsController, BsCheckCircleFill, BsHourglassSplit, BsCollectionFill, BsPlusLg } from 'react-icons/bs';
-import { getGames, getCategories } from '../services/api';
+import {
+  BsController,
+  BsCheckCircleFill,
+  BsHourglassSplit,
+  BsCollectionFill,
+  BsPlusLg,
+  BsHandThumbsUpFill,
+  BsPlayCircleFill,
+  BsBoxArrowUpRight,
+  BsCloudDownloadFill,
+  BsGearFill,
+} from 'react-icons/bs';
+import { getGames, getCategories, getBackendUrl } from '../services/api';
 
 const DashboardPage = () => {
   const { user } = useAuth();
   const navigate = useNavigate();
-  const [stats, setStats] = useState({
-    total: 0,
-    published: 0,
-    testing: 0,
-    categories: 0
-  });
+  const [games, setGames] = useState([]);
+  const [categories, setCategories] = useState([]);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     const loadStats = async () => {
       try {
-        const [games, cats] = await Promise.all([getGames('all'), getCategories()]);
-        setStats({
-          total: games.length,
-          published: games.filter(g => g.status === 'published').length,
-          testing: games.filter(g => g.status === 'testing').length,
-          categories: cats.length
-        });
+        setLoading(true);
+        const [gamesData, catsData] = await Promise.all([getGames('all'), getCategories()]);
+        setGames(gamesData);
+        setCategories(catsData);
       } catch (e) {
         console.error('Failed to load dashboard stats:', e);
+      } finally {
+        setLoading(false);
       }
     };
     loadStats();
   }, []);
 
+  const totalGames = games.length;
+  const publishedCount = games.filter((g) => g.status === 'published').length;
+  const testingCount = games.filter((g) => g.status === 'testing').length;
+  const totalPlays = games.reduce((sum, g) => sum + Number(g.plays_count || 0), 0);
+  const totalLikes = games.reduce((sum, g) => sum + Number(g.likes_count || 0), 0);
+  const publishRate = totalGames > 0 ? Math.round((publishedCount / totalGames) * 100) : 0;
+
+  const topGames = [...games]
+    .sort((a, b) => Number(b.plays_count || 0) - Number(a.plays_count || 0))
+    .slice(0, 5);
+
+  const sortedCategories = [...categories].sort(
+    (a, b) => Number(b.games_count || 0) - Number(a.games_count || 0)
+  );
+
   return (
     <div>
-      <div className="d-flex justify-content-between align-items-center mb-4">
+      <div className="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
         <div>
-          <h3 className="fw-bold mb-1">Dashboard</h3>
+          <h3 className="fw-bold mb-1">Analytics &amp; Overview</h3>
           <p className="text-muted mb-0">Welcome back, <strong>{user?.email}</strong></p>
         </div>
-        <Button variant="primary" onClick={() => navigate('/games')}>
-          <BsPlusLg className="me-1" /> Manage Games
-        </Button>
+        <div className="d-flex gap-2">
+          <Button variant="outline-dark" href="/" target="_blank" rel="noreferrer">
+            <BsBoxArrowUpRight className="me-1" /> Live Portal
+          </Button>
+          <Button variant="primary" onClick={() => navigate('/games')}>
+            <BsPlusLg className="me-1" /> Manage Games
+          </Button>
+        </div>
       </div>
 
+      {/* KPI Row */}
       <Row className="g-3 mb-4">
-        <Col xs={12} sm={6} md={3}>
-          <Card className="dashboard-card p-3">
+        <Col xs={12} sm={6} xl={3}>
+          <Card className="dashboard-card p-3 h-100">
             <div className="d-flex justify-content-between align-items-center">
               <div>
                 <span className="text-muted small fw-semibold text-uppercase">Total Games</span>
-                <h3 className="fw-bold my-1">{stats.total}</h3>
-                <span className="small text-secondary">In catalog</span>
+                <h3 className="fw-bold my-1">{totalGames}</h3>
+                <span className="small text-secondary">{publishedCount} live · {testingCount} testing</span>
               </div>
               <div className="p-3 rounded-circle bg-primary text-white">
                 <BsController size={22} />
@@ -60,43 +88,43 @@ const DashboardPage = () => {
           </Card>
         </Col>
 
-        <Col xs={12} sm={6} md={3}>
-          <Card className="dashboard-card p-3">
+        <Col xs={12} sm={6} xl={3}>
+          <Card className="dashboard-card p-3 h-100">
             <div className="d-flex justify-content-between align-items-center">
               <div>
-                <span className="text-muted small fw-semibold text-uppercase">Live Games</span>
-                <h3 className="fw-bold my-1 text-success">{stats.published}</h3>
-                <span className="small text-success">Visible on site</span>
+                <span className="text-muted small fw-semibold text-uppercase">Total Plays</span>
+                <h3 className="fw-bold my-1 text-success">{totalPlays.toLocaleString()}</h3>
+                <span className="small text-success">{publishRate}% catalog live</span>
               </div>
               <div className="p-3 rounded-circle bg-success text-white">
-                <BsCheckCircleFill size={22} />
+                <BsPlayCircleFill size={22} />
               </div>
             </div>
           </Card>
         </Col>
 
-        <Col xs={12} sm={6} md={3}>
-          <Card className="dashboard-card p-3">
+        <Col xs={12} sm={6} xl={3}>
+          <Card className="dashboard-card p-3 h-100">
             <div className="d-flex justify-content-between align-items-center">
               <div>
-                <span className="text-muted small fw-semibold text-uppercase">Needs Testing</span>
-                <h3 className="fw-bold my-1 text-warning">{stats.testing}</h3>
-                <span className="small text-secondary">Awaiting test</span>
+                <span className="text-muted small fw-semibold text-uppercase">Total Likes</span>
+                <h3 className="fw-bold my-1 text-primary">{totalLikes.toLocaleString()}</h3>
+                <span className="small text-secondary">Across all games</span>
               </div>
-              <div className="p-3 rounded-circle bg-warning text-white">
-                <BsHourglassSplit size={22} />
+              <div className="p-3 rounded-circle bg-info text-white">
+                <BsHandThumbsUpFill size={22} />
               </div>
             </div>
           </Card>
         </Col>
 
-        <Col xs={12} sm={6} md={3}>
-          <Card className="dashboard-card p-3">
+        <Col xs={12} sm={6} xl={3}>
+          <Card className="dashboard-card p-3 h-100">
             <div className="d-flex justify-content-between align-items-center">
               <div>
                 <span className="text-muted small fw-semibold text-uppercase">Categories</span>
-                <h3 className="fw-bold my-1">{stats.categories}</h3>
-                <span className="small text-secondary">Active categories</span>
+                <h3 className="fw-bold my-1">{categories.length}</h3>
+                <span className="small text-secondary">{testingCount} awaiting test</span>
               </div>
               <div className="p-3 rounded-circle bg-dark text-white">
                 <BsCollectionFill size={22} />
@@ -106,15 +134,109 @@ const DashboardPage = () => {
         </Col>
       </Row>
 
-      <Card className="p-4 shadow-sm border-0">
-        <h5 className="fw-bold mb-2">Publishing Workflow</h5>
-        <ol className="text-muted mb-0 ps-3">
-          <li className="mb-1">Go to <strong>Games</strong> and click <strong>Upload Game (.ZIP)</strong>.</li>
-          <li className="mb-1">The system extracts the ZIP and verifies that <code>index.html</code> is present.</li>
-          <li className="mb-1">Click <strong>Play / Test</strong> to test game controls, audio, and gameplay directly inside the admin.</li>
-          <li>Click <strong>Publish</strong> to immediately make the game live on your portal!</li>
-        </ol>
-      </Card>
+      {/* Analytics Row */}
+      <Row className="g-3">
+        <Col lg={7}>
+          <Card className="border-0 shadow-sm p-3 h-100">
+            <div className="d-flex justify-content-between align-items-center mb-3">
+              <h5 className="fw-bold mb-0">Top Performing Games</h5>
+              <Button size="sm" variant="outline-primary" onClick={() => navigate('/games')}>
+                View All
+              </Button>
+            </div>
+
+            {loading ? (
+              <div className="text-center py-4"><Spinner animation="border" size="sm" /></div>
+            ) : topGames.length === 0 ? (
+              <div className="text-center py-5 text-muted">
+                <BsHourglassSplit size={32} className="mb-2 opacity-50" />
+                <p className="mb-2">No games uploaded yet.</p>
+                <Button size="sm" variant="primary" onClick={() => navigate('/games')}>Upload First Game</Button>
+              </div>
+            ) : (
+              <Table hover align="middle" size="sm" className="mb-0">
+                <thead className="table-light small text-secondary">
+                  <tr>
+                    <th>GAME</th>
+                    <th>STATUS</th>
+                    <th className="text-end">PLAYS</th>
+                    <th className="text-end">LIKES</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {topGames.map((g) => (
+                    <tr key={g.id}>
+                      <td>
+                        <div className="d-flex align-items-center gap-2">
+                          {g.thumbnail ? (
+                            <img
+                              src={getBackendUrl(g.thumbnail)}
+                              alt={g.title}
+                              style={{ width: '40px', height: '30px', objectFit: 'cover', borderRadius: '5px' }}
+                            />
+                          ) : (
+                            <div className="p-1 bg-light rounded text-primary">
+                              <BsController />
+                            </div>
+                          )}
+                          <div>
+                            <div className="fw-semibold small">{g.title}</div>
+                            <span className="text-muted" style={{ fontSize: '11px' }}>
+                              {g.category_names || 'Uncategorized'}
+                            </span>
+                          </div>
+                        </div>
+                      </td>
+                      <td>
+                        <Badge bg={g.status === 'published' ? 'success' : 'warning'} text={g.status === 'published' ? undefined : 'dark'}>
+                          {g.status}
+                        </Badge>
+                      </td>
+                      <td className="text-end fw-semibold">{Number(g.plays_count || 0).toLocaleString()}</td>
+                      <td className="text-end fw-semibold text-primary">{Number(g.likes_count || 0).toLocaleString()}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </Table>
+            )}
+          </Card>
+        </Col>
+
+        <Col lg={5}>
+          <Card className="border-0 shadow-sm p-3 h-100">
+            <h5 className="fw-bold mb-3">Categories Distribution</h5>
+            {sortedCategories.length === 0 ? (
+              <p className="text-muted small">No categories created yet.</p>
+            ) : (
+              <div className="d-flex flex-column gap-3 mb-4">
+                {sortedCategories.slice(0, 6).map((cat) => {
+                  const pct = totalGames > 0 ? Math.round(((cat.games_count || 0) / totalGames) * 100) : 0;
+                  return (
+                    <div key={cat.id}>
+                      <div className="d-flex justify-content-between small mb-1">
+                        <span className="fw-semibold">{cat.name}</span>
+                        <span className="text-muted">{cat.games_count || 0} games</span>
+                      </div>
+                      <ProgressBar now={Math.max(pct, 4)} variant="primary" style={{ height: '6px' }} />
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            <hr className="my-3" />
+            <h6 className="fw-bold mb-2">Quick Modules</h6>
+            <div className="d-grid gap-2">
+              <Button variant="outline-secondary" size="sm" className="text-start d-flex align-items-center gap-2" onClick={() => navigate('/sources')}>
+                <BsCloudDownloadFill /> Game Sources &amp; Auto-Healer Guide
+              </Button>
+              <Button variant="outline-secondary" size="sm" className="text-start d-flex align-items-center gap-2" onClick={() => navigate('/settings')}>
+                <BsGearFill /> Configure SEO, Analytics &amp; AdSense (&lt;1ms API)
+              </Button>
+            </div>
+          </Card>
+        </Col>
+      </Row>
     </div>
   );
 };

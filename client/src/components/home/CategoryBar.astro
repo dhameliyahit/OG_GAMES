@@ -8,7 +8,6 @@ interface Props {
 
 const { categories = [], activeCategory = 'all' } = Astro.props;
 
-// 3D Category Emojis / Icons mapping (slugs, names, and Bootstrap Icons classes)
 const category3DIcons: Record<string, string> = {
   all: '🎮',
   action: '⚡',
@@ -31,7 +30,6 @@ const category3DIcons: Record<string, string> = {
   fighting: '🥊',
   horror: '👻',
   io: '🌐',
-  // Bootstrap Icons classes stored in database
   'bi-lightning': '⚡',
   'bi-compass': '🧭',
   'bi-joystick': '🕹️',
@@ -43,46 +41,24 @@ const category3DIcons: Record<string, string> = {
   'bi-shield': '🛡️',
 };
 
-const defaultCategories: Category[] = [
+const displayCategories: Category[] = [
   { id: 0, name: 'All Games', slug: 'all', icon: '🎮' },
-  { id: 1, name: 'Action', slug: 'action', icon: '⚡' },
-  { id: 2, name: 'Racing', slug: 'racing', icon: '🏎️' },
-  { id: 3, name: 'Shooter', slug: 'shooter', icon: '🎯' },
-  { id: 4, name: 'Arcade', slug: 'arcade', icon: '🕹️' },
-  { id: 5, name: 'Puzzle', slug: 'puzzle', icon: '🧩' },
-  { id: 6, name: 'Adventure', slug: 'adventure', icon: '🧭' },
-  { id: 7, name: 'Sports', slug: 'sports', icon: '⚽' },
-  { id: 8, name: 'Strategy', slug: 'strategy', icon: '👑' },
-  { id: 9, name: 'Car Games', slug: 'car-games', icon: '🏎️' },
+  ...(categories || []).filter((c) => c.slug !== 'all'),
 ];
-
-const rawCategories = categories && categories.length > 0 ? categories : defaultCategories;
-
-// If "All Games" is not in list, prepend it
-const displayCategories = rawCategories.some(c => c.slug === 'all') 
-  ? rawCategories 
-  : [{ id: 0, name: 'All Games', slug: 'all', icon: '🎮' }, ...rawCategories];
 
 const get3DIcon = (slug?: string, icon?: string, name?: string): string => {
   const i = icon?.toLowerCase().trim() || '';
   const s = slug?.toLowerCase().trim() || '';
   const n = name?.toLowerCase().trim() || '';
 
-  // 1. Direct class mapping (e.g. bi-lightning -> ⚡)
   if (i && category3DIcons[i]) return category3DIcons[i];
-
-  // 2. Direct slug mapping (e.g. car-games -> 🏎️)
   if (s && category3DIcons[s]) return category3DIcons[s];
-
-  // 3. Direct name mapping
   if (n && category3DIcons[n]) return category3DIcons[n];
 
-  // 4. If icon is an actual emoji character (not a class string like bi- or lucide)
   if (icon && !icon.startsWith('bi-') && !icon.startsWith('lucide:') && !icon.includes('-') && /[\p{Emoji}]/u.test(icon)) {
     return icon;
   }
 
-  // 5. Keyword fallbacks
   if (s.includes('car') || s.includes('race') || s.includes('drive') || n.includes('car') || n.includes('racing')) return '🏎️';
   if (s.includes('shoot') || s.includes('gun') || n.includes('shoot')) return '🎯';
   if (s.includes('puzzl') || s.includes('brain') || n.includes('puzzle')) return '🧩';
@@ -156,7 +132,6 @@ const get3DIcon = (slug?: string, icon?: string, name?: string): string => {
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
     box-sizing: border-box;
     white-space: nowrap;
-    /* Card remains steady on hover */
     transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
   }
 
@@ -173,7 +148,6 @@ const get3DIcon = (slug?: string, icon?: string, name?: string): string => {
     font-weight: 700;
   }
 
-  /* 3D Icon styling */
   .icon-3d-wrap {
     width: 34px;
     height: 34px;
@@ -191,12 +165,10 @@ const get3DIcon = (slug?: string, icon?: string, name?: string): string => {
     line-height: 1;
     display: inline-block;
     filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.45));
-    /* ONLY the icon scales and zooms smoothly on hover */
     transition: transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1);
     transform-origin: center;
   }
 
-  /* When card hovered, ONLY the 3D icon scales/zooms! */
   .category-item-card:hover .icon-3d-symbol {
     transform: scale(1.3);
   }

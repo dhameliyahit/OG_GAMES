@@ -1,5 +1,5 @@
 ---
-import type { Game } from '../../services/types';
+import type { Game, GameControl } from '../../services/types';
 import { Icon } from 'astro-icon/components';
 
 interface Props {
@@ -9,40 +9,56 @@ interface Props {
 const { game } = Astro.props;
 
 const categories = game.category_names
-  ? game.category_names.split(',').map((item: string) => item.trim())
-  : ['Action', 'Popular'];
+  ? game.category_names.split(',').map((item: string) => item.trim()).filter(Boolean)
+  : [];
+
+const categorySlugs = game.category_slugs
+  ? game.category_slugs.split(',').map((item: string) => item.trim()).filter(Boolean)
+  : [];
 
 const primaryCat = categories[0] || 'Games';
+const primaryCatSlug = categorySlugs[0] || primaryCat.toLowerCase();
 
-// Release formatted date
-const releaseDate = game.created_at
-  ? new Date(game.created_at).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
-  : 'November 2023';
+const tagsList = game.tags
+  ? game.tags.split(',').map((t: string) => t.trim()).filter(Boolean)
+  : [];
 
-// Tag pills with counts as shown in CrazyGames screenshot
-const tagsWithCounts = [
-  { name: primaryCat, count: '1,245' },
-  { name: 'Mobile', count: '2,572' },
-  { name: '3D', count: '1,057' },
-  { name: categories[1] || 'Arcade', count: '439' },
-  { name: 'With friends', count: '252' },
-  { name: 'Drifting', count: '129' },
-  { name: 'Multiplayer', count: '455' },
-  { name: 'Speed', count: '200' },
-  { name: 'Mission', count: '258' },
-];
+let controlsList: GameControl[] = [];
+if (game.controls) {
+  try {
+    const parsed = JSON.parse(game.controls);
+    if (Array.isArray(parsed)) {
+      controlsList = parsed.filter((c) => c && (c.keys || c.action));
+    }
+  } catch {
+    controlsList = [];
+  }
+}
+
+const likes = Number(game.likes_count || 0);
+const dislikes = Number(game.dislikes_count || 0);
+const totalVotes = likes + dislikes;
+const ratingScore = totalVotes > 0 ? ((likes / totalVotes) * 10).toFixed(1) : null;
+
+const releaseLabel =
+  game.release_date?.trim() ||
+  (game.created_at
+    ? new Date(game.created_at).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
+    : '');
+
+const updatedLabel = game.updated_at
+  ? new Date(game.updated_at).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })
+  : '';
 ---
 
 <section class="cg-info-container">
   <!-- Breadcrumbs -->
   <nav class="cg-breadcrumbs" aria-label="Breadcrumbs">
     <a href="/" class="crumb-link">Games</a>
-    <span class="crumb-sep">&gt;</span>
-    <a href={`/?category=${encodeURIComponent(primaryCat.toLowerCase())}`} class="crumb-link">{primaryCat}</a>
-    {categories[1] && (
+    {categories.length > 0 && (
       <>
         <span class="crumb-sep">&gt;</span>
-        <a href={`/?category=${encodeURIComponent(categories[1].toLowerCase())}`} class="crumb-link">{categories[1]}</a>
+        <a href={`/?category=${encodeURIComponent(primaryCatSlug)}`} class="crumb-link">{primaryCat}</a>
       </>
     )}
     <span class="crumb-sep">&gt;</span>
@@ -52,165 +68,127 @@ const tagsWithCounts = [
   <!-- Title & Share Header -->
   <div class="cg-title-row">
     <h1 class="cg-game-title">{game.title}</h1>
-    <button class="cg-share-pill" id="info-btn-share" title="Share Game">
+    <button class="cg-share-pill" id="info-btn-share" title="Share Game" type="button">
       <Icon name="lucide:share-2" class="w-4 h-4" />
       <span>Share</span>
     </button>
   </div>
 
-  <!-- CrazyGames Metadata Grid Table -->
+  <!-- Real Metadata Table -->
   <div class="cg-meta-sheet">
-    <div class="meta-row">
-      <span class="meta-label">Developer:</span>
-      <span class="meta-value link-style">OG Games Studio</span>
-    </div>
+    {game.developer && (
+      <div class="meta-row">
+        <span class="meta-label">Developer:</span>
+        <span class="meta-value link-style">{game.developer}</span>
+      </div>
+    )}
 
     <div class="meta-row">
       <span class="meta-label">Rating:</span>
       <span class="meta-value rating-val">
-        <Icon name="lucide:star" class="w-3.5 h-3.5 text-amber-400 fill-amber-400 inline" />
-        <strong>9.0</strong> (1,326,943 votes)
+        {ratingScore ? (
+          <>
+            <Icon name="lucide:star" class="w-3.5 h-3.5 text-amber-400 fill-amber-400 inline" />
+            <strong>{ratingScore} / 10</strong>
+            <span class="votes-muted">({totalVotes.toLocaleString()} {totalVotes === 1 ? 'vote' : 'votes'})</span>
+          </>
+        ) : (
+          <span class="votes-muted">No ratings yet</span>
+        )}
       </span>
     </div>
 
     <div class="meta-row">
       <span class="meta-label">Votes:</span>
-      <span class="meta-value">3M likes and 401K dislikes</span>
+      <span class="meta-value">
+        {likes.toLocaleString()} {likes === 1 ? 'like' : 'likes'} and {dislikes.toLocaleString()} {dislikes === 1 ? 'dislike' : 'dislikes'}
+      </span>
     </div>
 
     <div class="meta-row">
-      <span class="meta-label">Released:</span>
-      <span class="meta-value">{releaseDate}</span>
+      <span class="meta-label">Total Plays:</span>
+      <span class="meta-value">{Number(game.plays_count || 0).toLocaleString()}</span>
     </div>
 
-    <div class="meta-row">
-      <span class="meta-label">Last Updated:</span>
-      <span class="meta-value">July 2026</span>
-    </div>
+    {releaseLabel && (
+      <div class="meta-row">
+        <span class="meta-label">Released:</span>
+        <span class="meta-value">{releaseLabel}</span>
+      </div>
+    )}
 
-    <div class="meta-row">
-      <span class="meta-label">Game engine:</span>
-      <span class="meta-value">HTML5 / WebGL / Canvas</span>
-    </div>
+    {updatedLabel && (
+      <div class="meta-row">
+        <span class="meta-label">Last Updated:</span>
+        <span class="meta-value">{updatedLabel}</span>
+      </div>
+    )}
 
-    <div class="meta-row">
-      <span class="meta-label">Platforms:</span>
-      <span class="meta-value">Browser (desktop, mobile, tablet), OG Games App</span>
-    </div>
+    {game.game_engine && (
+      <div class="meta-row">
+        <span class="meta-label">Game engine:</span>
+        <span class="meta-value">{game.game_engine}</span>
+      </div>
+    )}
 
-    <div class="meta-row">
-      <span class="meta-label">Orientation:</span>
-      <span class="meta-value">Landscape</span>
-    </div>
+    {game.platforms && (
+      <div class="meta-row">
+        <span class="meta-label">Platforms:</span>
+        <span class="meta-value">{game.platforms}</span>
+      </div>
+    )}
+
+    {game.orientation && (
+      <div class="meta-row">
+        <span class="meta-label">Orientation:</span>
+        <span class="meta-value">{game.orientation}</span>
+      </div>
+    )}
   </div>
 
-  <!-- Tag Pills with Counts Row -->
-  <div class="cg-tags-pills-row">
-    {tagsWithCounts.map((tag) => (
-      <a href={`/?category=${encodeURIComponent(tag.name.toLowerCase())}`} class="cg-tag-chip">
-        <span class="tag-name">{tag.name}</span>
-        <span class="tag-num">{tag.count}</span>
-      </a>
-    ))}
-  </div>
+  <!-- Real Categories & Tags -->
+  {(categories.length > 0 || tagsList.length > 0) && (
+    <div class="cg-tags-pills-row">
+      {categories.map((cat, idx) => (
+        <a
+          href={`/?category=${encodeURIComponent(categorySlugs[idx] || cat.toLowerCase())}`}
+          class="cg-tag-chip cg-cat-chip"
+        >
+          <span>{cat}</span>
+        </a>
+      ))}
+      {tagsList.map((tag) => (
+        <a href={`/?q=${encodeURIComponent(tag)}`} class="cg-tag-chip">
+          <span>#{tag}</span>
+        </a>
+      ))}
+    </div>
+  )}
 
-  <!-- Editorial Game Description -->
+  <!-- Game Description & Controls -->
   <div class="cg-article-content">
-    <p class="cg-prose-p">
-      {game.description || `${game.title} is a high-speed, instant-action game that lets you push your skills to the max. Race, conquer levels, and take on exciting challenges in an ultra-smooth 60FPS browser experience. Customize, upgrade, and enjoy stunning graphics directly on your screen without any installs or downloads!`}
-    </p>
+    {game.description && (
+      <div class="cg-sub-block">
+        <h3 class="cg-sub-title">About {game.title}</h3>
+        <p class="cg-prose-p">{game.description}</p>
+      </div>
+    )}
 
-    <div class="cg-sub-block">
-      <h3 class="cg-sub-title">Release Date</h3>
-      <ul class="cg-bullet-list">
-        <li>November 2023 (iOS & Android)</li>
-        <li>2026 (WebGL & Browser Instant Play)</li>
-      </ul>
-    </div>
-
-    <div class="cg-sub-block">
-      <h3 class="cg-sub-title">Platforms</h3>
-      <ul class="cg-bullet-list">
-        <li>Web browser (desktop, mobile, tablet)</li>
-        <li>Progressive Web App (PWA)</li>
-      </ul>
-    </div>
-
-    <!-- Controls Guide -->
-    <div class="cg-sub-block">
-      <h3 class="cg-sub-title">Controls</h3>
-      <div class="cg-controls-grid">
-        <div class="ctrl-item">
-          <div class="kbd-group">
-            <kbd>W</kbd> or <kbd>&uarr;</kbd>
-          </div>
-          <span>Accelerate / Action Up</span>
-        </div>
-        <div class="ctrl-item">
-          <div class="kbd-group">
-            <kbd>S</kbd> or <kbd>&darr;</kbd>
-          </div>
-          <span>Brake / Reverse / Action Down</span>
-        </div>
-        <div class="ctrl-item">
-          <div class="kbd-group">
-            <kbd>A</kbd> or <kbd>&larr;</kbd>
-          </div>
-          <span>Steer Left</span>
-        </div>
-        <div class="ctrl-item">
-          <div class="kbd-group">
-            <kbd>D</kbd> or <kbd>&rarr;</kbd>
-          </div>
-          <span>Steer Right</span>
-        </div>
-        <div class="ctrl-item">
-          <div class="kbd-group">
-            <kbd>Space</kbd>
-          </div>
-          <span>Handbrake / Special Power</span>
-        </div>
-        <div class="ctrl-item">
-          <div class="kbd-group">
-            <kbd>C</kbd>
-          </div>
-          <span>Change Camera View</span>
-        </div>
-        <div class="ctrl-item">
-          <div class="kbd-group">
-            <kbd>Esc</kbd>
-          </div>
-          <span>Pause Game</span>
+    {controlsList.length > 0 && (
+      <div class="cg-sub-block">
+        <h3 class="cg-sub-title">Controls</h3>
+        <div class="cg-controls-grid">
+          {controlsList.map((ctrl) => (
+            <div class="ctrl-item">
+              <div class="kbd-group">
+                <kbd>{ctrl.keys}</kbd>
+              </div>
+              <span>{ctrl.action}</span>
+            </div>
+          ))}
         </div>
       </div>
-    </div>
-
-    <!-- App Store Badges -->
-    <div class="cg-app-badges-row">
-      <div class="store-badge">
-        <Icon name="lucide:smartphone" class="w-5 h-5 text-white" />
-        <div class="store-text">
-          <span class="store-sub">Available on</span>
-          <span class="store-name">App Store</span>
-        </div>
-      </div>
-
-      <div class="store-badge">
-        <Icon name="lucide:play" class="w-5 h-5 text-white" />
-        <div class="store-text">
-          <span class="store-sub">GET IT ON</span>
-          <span class="store-name">Google Play</span>
-        </div>
-      </div>
-
-      <div class="store-badge">
-        <Icon name="lucide:monitor" class="w-5 h-5 text-white" />
-        <div class="store-text">
-          <span class="store-sub">Get it from</span>
-          <span class="store-name">Microsoft</span>
-        </div>
-      </div>
-    </div>
+    )}
   </div>
 </section>
 
@@ -242,7 +220,6 @@ const tagsWithCounts = [
     box-sizing: border-box;
   }
 
-  /* Breadcrumbs */
   .cg-breadcrumbs {
     display: flex;
     align-items: center;
@@ -273,7 +250,6 @@ const tagsWithCounts = [
     color: #94a3b8;
   }
 
-  /* Title & Share Row */
   .cg-title-row {
     display: flex;
     align-items: center;
@@ -312,7 +288,6 @@ const tagsWithCounts = [
     color: #ffffff;
   }
 
-  /* Metadata Table Sheet */
   .cg-meta-sheet {
     display: flex;
     flex-direction: column;
@@ -342,7 +317,6 @@ const tagsWithCounts = [
 
   .meta-value.link-style {
     color: #818cf8;
-    cursor: pointer;
   }
 
   .meta-value.rating-val {
@@ -352,7 +326,11 @@ const tagsWithCounts = [
     color: #e2e8f0;
   }
 
-  /* Tag Pills Row */
+  .votes-muted {
+    color: #94a3b8;
+    font-weight: 400;
+  }
+
   .cg-tags-pills-row {
     display: flex;
     flex-wrap: wrap;
@@ -364,30 +342,27 @@ const tagsWithCounts = [
     background: #171924;
     border: 1px solid rgba(255, 255, 255, 0.08);
     border-radius: 8px;
-    padding: 5px 11px;
+    padding: 5px 12px;
     font-size: 0.78rem;
     font-weight: 600;
     text-decoration: none;
     display: inline-flex;
     align-items: center;
-    gap: 6px;
     color: #cbd5e1;
     transition: all 0.16s ease;
   }
 
+  .cg-cat-chip {
+    border-color: rgba(104, 74, 252, 0.35);
+    color: #c7d2fe;
+  }
+
   .cg-tag-chip:hover {
     background: #202434;
-    border-color: rgba(104, 74, 252, 0.4);
+    border-color: rgba(104, 74, 252, 0.5);
     color: #ffffff;
   }
 
-  .tag-num {
-    color: #818cf8;
-    font-size: 0.72rem;
-    font-weight: 700;
-  }
-
-  /* Editorial Description */
   .cg-article-content {
     color: #94a3b8;
     font-size: 0.88rem;
@@ -395,8 +370,9 @@ const tagsWithCounts = [
   }
 
   .cg-prose-p {
-    margin: 0 0 20px;
+    margin: 0;
     color: #cbd5e1;
+    white-space: pre-line;
   }
 
   .cg-sub-block {
@@ -410,22 +386,9 @@ const tagsWithCounts = [
     margin: 0 0 10px;
   }
 
-  .cg-bullet-list {
-    margin: 0;
-    padding-left: 20px;
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-
-  .cg-bullet-list li {
-    color: #94a3b8;
-  }
-
-  /* Controls Grid */
   .cg-controls-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
     gap: 10px;
     margin-top: 10px;
   }
@@ -460,52 +423,6 @@ const tagsWithCounts = [
     font-weight: 700;
     color: #ffffff;
     box-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
-  }
-
-  /* App Download Badges */
-  .cg-app-badges-row {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 12px;
-    margin-top: 28px;
-    padding-top: 22px;
-    border-top: 1px solid rgba(255, 255, 255, 0.08);
-  }
-
-  .store-badge {
-    background: #0f1118;
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    border-radius: 8px;
-    padding: 8px 16px;
-    display: inline-flex;
-    align-items: center;
-    gap: 10px;
-    cursor: pointer;
-    transition: all 0.16s ease;
-  }
-
-  .store-badge:hover {
-    background: #161824;
-    border-color: rgba(255, 255, 255, 0.24);
-  }
-
-  .store-text {
-    display: flex;
-    flex-direction: column;
-  }
-
-  .store-sub {
-    font-size: 0.62rem;
-    color: #717688;
-    text-transform: uppercase;
-    font-weight: 700;
-    letter-spacing: 0.4px;
-  }
-
-  .store-name {
-    font-size: 0.85rem;
-    font-weight: 750;
-    color: #ffffff;
   }
 
   @media (max-width: 640px) {

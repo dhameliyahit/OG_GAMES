@@ -1,61 +1,58 @@
 ---
+import { fetchSiteSettings } from '../../services/gameService';
+
 interface Props {
   slotId?: string;
   format?: 'horizontal' | 'rectangle' | 'leaderboard';
 }
 
 const { slotId = 'default-ad', format = 'horizontal' } = Astro.props;
+const settings = await fetchSiteSettings();
+
+const adsenseEnabled = settings.adsense_enabled === 'true';
+const clientId = settings.adsense_client_id?.trim();
+const configuredSlot = settings.adsense_slot_id?.trim() || slotId;
 ---
 
-<div class={`ad-placement-box ad-${format}`} data-ad-slot={slotId}>
-  <div class="ad-inner-content">
-    <span class="ad-tag">ADVERTISEMENT</span>
-    <p class="ad-note">Google AdSense Partner Placement</p>
+{adsenseEnabled && clientId ? (
+  <div class={`ad-placement-box ad-${format}`}>
+    <ins
+      class="adsbygoogle"
+      style="display:block;width:100%;"
+      data-ad-client={clientId}
+      data-ad-slot={configuredSlot}
+      data-ad-format="auto"
+      data-full-width-responsive="true"
+    ></ins>
+    <script is:inline>(adsbygoogle = window.adsbygoogle || []).push({});</script>
   </div>
-</div>
+) : null}
 
 <style>
   .ad-placement-box {
     background: #11131b;
-    border: 1px dashed rgba(255, 255, 255, 0.08);
-    border-radius: 14px;
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: 12px;
     display: flex;
     align-items: center;
     justify-content: center;
     text-align: center;
     overflow: hidden;
-    margin: 20px 0;
+    margin: 18px 0;
   }
 
   .ad-horizontal {
     width: 100%;
     min-height: 90px;
-    padding: 12px;
   }
 
   .ad-rectangle {
     width: 100%;
     min-height: 250px;
-    padding: 20px;
   }
 
   .ad-leaderboard {
     width: 100%;
     min-height: 90px;
-  }
-
-  .ad-tag {
-    font-size: 0.65rem;
-    font-weight: 800;
-    letter-spacing: 1px;
-    color: #475569;
-    display: block;
-    margin-bottom: 4px;
-  }
-
-  .ad-note {
-    font-size: 0.8rem;
-    color: #334155;
-    margin: 0;
   }
 </style>

@@ -2,12 +2,13 @@ import React from 'react';
 import { Nav, Button } from 'react-bootstrap';
 import { NavLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { 
-  BsGrid1X2Fill, 
-  BsCollectionPlayFill, 
-  BsTagsFill, 
-  BsGearFill, 
-  BsBoxArrowRight 
+import {
+  BsGrid1X2Fill,
+  BsCollectionPlayFill,
+  BsTagsFill,
+  BsCloudDownloadFill,
+  BsGearFill,
+  BsBoxArrowRight,
 } from 'react-icons/bs';
 
 const Sidebar = () => {
@@ -35,6 +36,9 @@ const Sidebar = () => {
         </NavLink>
         <NavLink to="/categories" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
           <BsTagsFill /> Categories
+        </NavLink>
+        <NavLink to="/sources" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
+          <BsCloudDownloadFill /> Game Sources
         </NavLink>
         <NavLink to="/settings" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
           <BsGearFill /> Settings

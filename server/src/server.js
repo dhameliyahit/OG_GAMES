@@ -4,17 +4,18 @@ import multipart from '@fastify/multipart';
 import fastifyStatic from '@fastify/static';
 import path from 'node:path';
 import fs from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import categoryRoutes from './routes/categories.js';
 import gameRoutes from './routes/games.js';
+import settingsRoutes from './routes/settings.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const fastify = Fastify({ logger: true });
 
-// 1. Enable CORS for development (Admin 5173, Client 4321)
+// 1. Enable CORS for local dev ports (Admin 5173, Client 4321)
 await fastify.register(cors, {
   origin: true,
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
@@ -29,15 +30,23 @@ await fastify.register(multipart, {
 });
 
 // 3. Serve uploaded assets (thumbnails, etc.)
+const uploadsRoot = path.resolve(__dirname, '../uploads');
+if (!fs.existsSync(uploadsRoot)) {
+  fs.mkdirSync(uploadsRoot, { recursive: true });
+}
 await fastify.register(fastifyStatic, {
-  root: path.resolve(__dirname, '../uploads'),
+  root: uploadsRoot,
   prefix: '/uploads/',
   decorateReply: false
 });
 
-// 4. Serve extracted games for playing & testing
+// 4. Serve extracted games for playing & admin preview
+const gamesRoot = path.resolve(__dirname, '../../client/public/games');
+if (!fs.existsSync(gamesRoot)) {
+  fs.mkdirSync(gamesRoot, { recursive: true });
+}
 await fastify.register(fastifyStatic, {
-  root: path.resolve(__dirname, '../../client/public/games'),
+  root: gamesRoot,
   prefix: '/games/',
   decorateReply: false
 });
@@ -45,6 +54,7 @@ await fastify.register(fastifyStatic, {
 // 5. Register API Routes
 await fastify.register(categoryRoutes, { prefix: '/api' });
 await fastify.register(gameRoutes, { prefix: '/api' });
+await fastify.register(settingsRoutes, { prefix: '/api' });
 
 // Health check endpoint
 fastify.get('/api/health', async () => {
@@ -53,7 +63,8 @@ fastify.get('/api/health', async () => {
 
 // Paths to built frontends
 const adminDistPath = path.resolve(__dirname, '../../admin/dist');
-const clientDistPath = path.resolve(__dirname, '../../client/dist');
+const clientStaticPath = path.resolve(__dirname, '../../client/dist/client');
+const clientSsrEntryPath = path.resolve(__dirname, '../../client/dist/server/entry.mjs');
 
 // 6. Serve Admin SPA at /admin/ if built
 if (fs.existsSync(adminDistPath)) {
@@ -65,16 +76,28 @@ if (fs.existsSync(adminDistPath)) {
   });
 }
 
-// 7. Serve Client Portal at / if built
-if (fs.existsSync(clientDistPath)) {
+// 7. Serve built Astro client static assets (_astro/*, favicon.svg, etc.)
+if (fs.existsSync(clientStaticPath)) {
   await fastify.register(fastifyStatic, {
-    root: clientDistPath,
+    root: clientStaticPath,
     prefix: '/',
-    decorateReply: false
+    decorateReply: false,
+    wildcard: false
   });
 }
 
-// 8. Unified SPA / Client fallback handler for single-port deployment
+// Load Astro SSR middleware handler if built
+let astroSsrHandler = null;
+if (fs.existsSync(clientSsrEntryPath)) {
+  try {
+    const entryModule = await import(pathToFileURL(clientSsrEntryPath).href);
+    astroSsrHandler = entryModule.handler;
+  } catch (err) {
+    console.warn('Could not load Astro SSR handler:', err.message);
+  }
+}
+
+// 8. Unified SPA / Astro SSR fallback handler for single-port deployment
 fastify.setNotFoundHandler((req, reply) => {
   const url = req.raw.url || '';
 
@@ -85,25 +108,31 @@ fastify.setNotFoundHandler((req, reply) => {
 
   // Admin SPA routes (/admin/* -> admin/dist/index.html)
   if (url.startsWith('/admin') && fs.existsSync(adminDistPath)) {
-    return reply.sendFile('index.html', adminDistPath);
+    const adminHtml = fs.readFileSync(path.join(adminDistPath, 'index.html'), 'utf8');
+    return reply.type('text/html; charset=utf-8').send(adminHtml);
   }
 
-  // Client pages fallback
-  if (fs.existsSync(clientDistPath)) {
-    const cleanUrl = url.split('?')[0].replace(/\/+$/, '');
-    const possiblePaths = [
-      path.join(clientDistPath, cleanUrl, 'index.html'),
-      path.join(clientDistPath, `${cleanUrl}.html`),
-      path.join(clientDistPath, 'index.html')
-    ];
-    for (const p of possiblePaths) {
-      if (fs.existsSync(p)) {
-        return reply.sendFile(path.relative(clientDistPath, p), clientDistPath);
+  // Dynamic Astro SSR for all client portal pages (/, /game/:slug, /sitemap.xml, etc.)
+  if (astroSsrHandler) {
+    reply.hijack();
+    astroSsrHandler(req.raw, reply.raw, (err) => {
+      if (err) {
+        req.log.error(err);
+        if (!reply.raw.writableEnded) {
+          reply.raw.statusCode = 500;
+          reply.raw.end('Internal Server Error');
+        }
+        return;
       }
-    }
+      if (!reply.raw.writableEnded) {
+        reply.raw.statusCode = 404;
+        reply.raw.end('Not Found');
+      }
+    });
+    return;
   }
 
-  reply.status(404).send({ error: 'Not found' });
+  reply.status(404).send({ error: 'Frontend not built yet. Run "npm run build" first.' });
 });
 
 const start = async () => {
