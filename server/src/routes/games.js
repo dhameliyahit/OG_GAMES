@@ -325,7 +325,7 @@ export default async function gameRoutes(fastify, options) {
     const nextSourceUrl = fields.source_url !== undefined ? String(fields.source_url).trim() : (existing.source_url || '');
     const nextGamePath = nextSourceType === 'embed' && /^https?:\/\//i.test(nextSourceUrl)
       ? nextSourceUrl
-      : existing.game_path;
+      : (fields.game_path && String(fields.game_path).trim() ? String(fields.game_path).trim() : existing.game_path);
     const nextPlays = fields.plays_count !== undefined && fields.plays_count !== ''
       ? Math.max(0, Number(fields.plays_count) || 0)
       : existing.plays_count;

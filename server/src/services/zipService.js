@@ -10,7 +10,6 @@ const __dirname = path.dirname(__filename);
 // Destination for games: client/public/games so they are accessible via /games/<slug>/...
 const gamesTargetDir = path.resolve(__dirname, '../../../client/public/games');
 
-// Recursively find files matching a predicate
 const findFilesRecursively = (dir, predicate) => {
   let results = [];
   if (!fs.existsSync(dir)) return results;
@@ -33,7 +32,6 @@ const AUTO_HEALER_GUARD = `
 <!-- OG_GAMES_AUTO_HEALER_GUARD -->
 <script type="text/javascript">
 (function() {
-  // 1. Silent audio fallback: prevents preloader freeze on 404/missing audio
   var silentDataUri = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
   var OrigAudio = window.Audio;
   if (OrigAudio) {
@@ -53,7 +51,6 @@ const AUTO_HEALER_GUARD = `
     window.Audio.prototype = OrigAudio.prototype;
   }
 
-  // 2. Disable ImpactJS / MarketJS audio preloader hang if audio is missing
   window.addEventListener('DOMContentLoaded', function() {
     if (window.ig && window.ig.Sound) {
       var origInit = window.ig.Sound.prototype.init;
@@ -68,10 +65,9 @@ const AUTO_HEALER_GUARD = `
     }
   });
 
-  // 3. Block intrusive external redirects & forced popups
   var origOpen = window.open;
   window.open = function(url) {
-    if (typeof url === 'string' && (/itch\.io/i.test(url) || /marketjs/i.test(url) || /doubleclick/i.test(url))) {
+    if (typeof url === 'string' && (/itch\\.io/i.test(url) || /marketjs/i.test(url) || /doubleclick/i.test(url))) {
       return null;
     }
     return origOpen ? origOpen.apply(window, arguments) : null;
@@ -80,22 +76,18 @@ const AUTO_HEALER_GUARD = `
 </script>
 `;
 
-// Sanitize & Auto-Heal game files
 const autoHealGamePackage = (gameDir) => {
-  // 1. Neutralize Itch.io hotlink script
   const htmlGameScripts = findFilesRecursively(gameDir, (name) => name.toLowerCase() === 'htmlgame.js');
   for (const scriptPath of htmlGameScripts) {
     fs.writeFileSync(scriptPath, '// Itch hotlink protection neutralized\n');
   }
 
-  // 2. Scan and auto-heal all HTML files
   const htmlFiles = findFilesRecursively(gameDir, (name) => name.endsWith('.html') || name.endsWith('.htm'));
   for (const htmlFile of htmlFiles) {
     try {
       let content = fs.readFileSync(htmlFile, 'utf8');
       let modified = false;
 
-      // Neutralize any Itch hotlink tags & redirects
       if (content.includes('htmlgame.js')) {
         content = content.replace(/<script[^>]*htmlgame\.js[^>]*><\/script>/gi, '');
         modified = true;
@@ -105,7 +97,6 @@ const autoHealGamePackage = (gameDir) => {
         modified = true;
       }
 
-      // Inject Auto-Healer Guard before </head> or <body>
       if (!content.includes('OG_GAMES_AUTO_HEALER_GUARD')) {
         if (content.includes('</head>')) {
           content = content.replace('</head>', AUTO_HEALER_GUARD + '\n</head>');
@@ -125,6 +116,88 @@ const autoHealGamePackage = (gameDir) => {
   }
 };
 
+/**
+ * Resolve the true playable HTML entry point inside extracted directory.
+ * Handles HTTrack meta-refresh wrappers (root or nested), avoids Three.js moved-file stubs,
+ * and ranks candidates by filename/depth/content.
+ */
+const resolveGameEntryRelativePath = (outputDir) => {
+  const allHtml = findFilesRecursively(outputDir, (name) => {
+    const lower = name.toLowerCase();
+    return lower.endsWith('.html') || lower.endsWith('.htm');
+  }).filter((p) => {
+    const norm = p.replace(/\\/g, '/').toLowerCase();
+    return !norm.includes('/hts-cache/') && !norm.includes('/__macosx/');
+  });
+
+  if (allHtml.length === 0) {
+    throw new Error('Invalid game package: No HTML game entry point found in the uploaded zip file.');
+  }
+
+  // 1. Check any shallow index.html for HTTrack Website Copier meta-refresh redirect
+  const shallowIndexes = allHtml
+    .filter((p) => path.basename(p).toLowerCase() === 'index.html')
+    .sort((a, b) => a.length - b.length);
+
+  for (const idxPath of shallowIndexes) {
+    try {
+      const content = fs.readFileSync(idxPath, 'utf8');
+      if (content.includes('HTTrack Website Copier') || content.includes('Mirrored by HTTrack') || content.includes('URL=')) {
+        const refreshMatch = content.match(/CONTENT=["'][^"']*URL=([^"']+)["']/i);
+        if (refreshMatch && refreshMatch[1]) {
+          let targetRel = refreshMatch[1].split(/[?#]/)[0].replace(/\\/g, '/').trim();
+          try { targetRel = decodeURIComponent(targetRel); } catch {}
+          const resolvedTarget = path.resolve(path.dirname(idxPath), targetRel);
+          if (fs.existsSync(resolvedTarget) && fs.statSync(resolvedTarget).isFile()) {
+            return path.relative(outputDir, resolvedTarget).replace(/\\/g, '/');
+          }
+        }
+      }
+    } catch {}
+  }
+
+  // 2. Rank all remaining HTML candidates (prefer index*, real game markup, shallow depth; reject moved/error stubs)
+  let bestPath = allHtml[0];
+  let bestScore = -Infinity;
+
+  for (const candidate of allHtml) {
+    const rel = path.relative(outputDir, candidate).replace(/\\/g, '/');
+    const lowerRel = rel.toLowerCase();
+    const fileName = path.basename(candidate).toLowerCase();
+    const depth = rel.split('/').length - 1;
+
+    let score = 0;
+    if (fileName === 'index.html') score += 1000;
+    else if (fileName.startsWith('index')) score += 600;
+    else if (fileName === 'game.html' || fileName === 'play.html') score += 450;
+
+    if (lowerRel.includes('has been moved') || lowerRel.includes('/examples/jsm/') || lowerRel.includes('404')) {
+      score -= 2000;
+    }
+
+    try {
+      const stat = fs.statSync(candidate);
+      if (stat.size > 2048) score += 150;
+      const snippet = fs.readFileSync(candidate, 'utf8').slice(0, 6000).toLowerCase();
+      if (snippet.includes('httrack website copier') && snippet.includes('http-equiv="refresh"')) {
+        score -= 400; // Prefer actual target page over wrapper if wrapper wasn't followed above
+      }
+      if (snippet.includes('<canvas') || snippet.includes('three') || snippet.includes('unity') || snippet.includes('phaser')) {
+        score += 250;
+      }
+    } catch {}
+
+    score -= depth * 25;
+
+    if (score > bestScore) {
+      bestScore = score;
+      bestPath = candidate;
+    }
+  }
+
+  return path.relative(outputDir, bestPath).replace(/\\/g, '/');
+};
+
 export const processGameZip = async (zipBuffer, gameSlug) => {
   if (!fs.existsSync(gamesTargetDir)) {
     fs.mkdirSync(gamesTargetDir, { recursive: true });
@@ -139,44 +212,16 @@ export const processGameZip = async (zipBuffer, gameSlug) => {
   const zip = new AdmZip(zipBuffer);
   zip.extractAllTo(outputDir, true);
 
-  // Apply auto-healer when enabled in platform settings
   const settings = getCachedSettings();
   if (settings.auto_healer_enabled !== 'false') {
     autoHealGamePackage(outputDir);
   }
 
-  let relativeGamePath = `/games/${gameSlug}/index.html`;
-  const rootIndexPath = path.join(outputDir, 'index.html');
-
-  // Check if root index.html is an HTTrack mirror index wrapper
-  if (fs.existsSync(rootIndexPath)) {
-    const rootHtml = fs.readFileSync(rootIndexPath, 'utf8');
-    if (rootHtml.includes('HTTrack Website Copier') || rootHtml.includes('hts-cache')) {
-      const refreshMatch = rootHtml.match(/CONTENT=["'][^"']*URL=([^"']+)["']/i);
-      if (refreshMatch && refreshMatch[1]) {
-        const targetRel = refreshMatch[1].replace(/\\/g, '/');
-        const targetFullPath = path.join(outputDir, targetRel);
-        if (fs.existsSync(targetFullPath)) {
-          relativeGamePath = `/games/${gameSlug}/${targetRel}`;
-        }
-      }
-    }
+  try {
+    const relEntry = resolveGameEntryRelativePath(outputDir);
+    return `/games/${gameSlug}/${relEntry}`;
+  } catch (err) {
+    fs.rmSync(outputDir, { recursive: true, force: true });
+    throw err;
   }
-
-  // If index.html is missing at root, locate real entry point in subfolders
-  if (!fs.existsSync(rootIndexPath)) {
-    const allHtml = findFilesRecursively(outputDir, (name) => name.toLowerCase() === 'index.html' || name.toLowerCase().endsWith('.html'));
-    // Filter out httrack files if any
-    const validHtml = allHtml.filter(p => !p.includes('hts-cache') && !p.includes('backblue.gif'));
-    if (validHtml.length > 0) {
-      const foundPath = validHtml[0];
-      const relToOutput = path.relative(outputDir, foundPath).replace(/\\/g, '/');
-      relativeGamePath = `/games/${gameSlug}/${relToOutput}`;
-    } else {
-      fs.rmSync(outputDir, { recursive: true, force: true });
-      throw new Error('Invalid game package: No HTML game entry point found in the uploaded zip file.');
-    }
-  }
-
-  return relativeGamePath;
 };

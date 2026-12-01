@@ -80,6 +80,7 @@ const appendMetadataToFormData = (formData, form) => {
   formData.append('controls', JSON.stringify(cleanControls));
   formData.append('source_type', form.source_type || 'zip');
   formData.append('source_url', form.source_url || '');
+  if (form.game_path) formData.append('game_path', form.game_path.trim());
   formData.append('plays_count', String(Number(form.plays_count) || 0));
   formData.append('likes_count', String(Number(form.likes_count) || 0));
   formData.append('is_featured', form.is_featured ? '1' : '0');
@@ -270,6 +271,7 @@ const GamesPage = () => {
       controls: parseControls(game.controls),
       source_type: game.source_type || 'zip',
       source_url: game.source_url || '',
+      game_path: game.game_path || '',
       plays_count: game.plays_count || 0,
       likes_count: game.likes_count || 0,
       is_featured: Boolean(game.is_featured),

@@ -397,7 +397,7 @@ const GameFormFields = ({
           )
         )}
 
-        <Col md={isEdit && !isEmbedSource ? 12 : 6}>
+        <Col md={isEdit && !isEmbedSource ? 6 : 6}>
           <Form.Group>
             <Form.Label className="fw-semibold">
               {isEdit ? 'Replace Thumbnail Image (Optional)' : 'Thumbnail / Cover Image (Optional)'}
@@ -418,6 +418,20 @@ const GameFormFields = ({
             </div>
           </Form.Group>
         </Col>
+        {isEdit && !isEmbedSource && (
+          <Col md={6}>
+            <Form.Group>
+              <Form.Label className="fw-semibold">Game Entry Path</Form.Label>
+              <Form.Control
+                type="text"
+                value={form.game_path || ''}
+                onChange={(e) => updateField('game_path', e.target.value)}
+                placeholder="/games/<slug>/index.html"
+              />
+              <Form.Text className="text-muted">Relative path to the playable HTML file.</Form.Text>
+            </Form.Group>
+          </Col>
+        )}
       </Row>
     </>
   );
