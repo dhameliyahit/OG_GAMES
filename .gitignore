@@ -31,5 +31,13 @@ Thumbs.db
 *.swp
 *.swo
 
-# SQLite temporary journal files
+# SQLite databases & temporary journal files (per-environment runtime data)
+*.db
 *.db-journal
+*.db-wal
+*.db-shm
+server/data/
+
+# User-uploaded assets and extracted game packages (runtime data)
+server/uploads/
+client/public/games/
