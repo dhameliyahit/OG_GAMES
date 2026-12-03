@@ -28,12 +28,12 @@ const IssuesPage = () => {
   const [statusFilter, setStatusFilter] = useState('all');
   const [gameFilter, setGameFilter] = useState('');
   const [loading, setLoading] = useState(true);
-  const [busyId, setBusyId] = useState(null);
+  const [busyIds, setBusyIds] = useState({});
   const [notice, setNotice] = useState(null);
 
-  const loadData = async () => {
+  const loadData = async ({ silent = false } = {}) => {
     try {
-      setLoading(true);
+      if (!silent && issues.length === 0) setLoading(true);
       const [issueData, gamesData] = await Promise.all([
         getIssues({ gameId: gameFilter, status: statusFilter }),
         getGames('all'),
@@ -52,44 +52,55 @@ const IssuesPage = () => {
     loadData();
   }, [statusFilter, gameFilter]);
 
+  const setBusy = (key, flag) => {
+    setBusyIds((prev) => {
+      const next = { ...prev };
+      if (flag) next[key] = true;
+      else delete next[key];
+      return next;
+    });
+  };
+
   const handleResolve = async (issue, nextStatus) => {
     try {
-      setBusyId(issue.id);
+      setBusy(issue.id, true);
       await updateIssue(issue.id, { status: nextStatus });
       setNotice({ variant: 'success', text: `Issue marked as "${nextStatus}".` });
-      await loadData();
+      await loadData({ silent: true });
     } catch (err) {
       setNotice({ variant: 'danger', text: err.message });
     } finally {
-      setBusyId(null);
+      setBusy(issue.id, false);
     }
   };
 
   const handleHealGame = async (gameId, title) => {
+    const key = `heal-${gameId}`;
     try {
-      setBusyId(`heal-${gameId}`);
+      setBusy(key, true);
       const res = await healGame(gameId);
       setNotice({
         variant: 'info',
         text: `${title}: ${res.message}`,
       });
-      await loadData();
+      await loadData({ silent: true });
     } catch (err) {
       setNotice({ variant: 'danger', text: err.response?.data?.message || err.message });
     } finally {
-      setBusyId(null);
+      setBusy(key, false);
     }
   };
 
   const handleDelete = async (id) => {
     try {
-      setBusyId(id);
+      setBusy(id, true);
       await deleteIssue(id);
-      await loadData();
+      setIssues((prev) => prev.filter((i) => i.id !== id));
+      await loadData({ silent: true });
     } catch (err) {
       setNotice({ variant: 'danger', text: err.message });
     } finally {
-      setBusyId(null);
+      setBusy(id, false);
     }
   };
 
@@ -244,18 +255,18 @@ const IssuesPage = () => {
                 <Button
                   size="sm"
                   variant="outline-primary"
-                  disabled={busyId === `heal-${issue.game_id}`}
+                  disabled={Boolean(busyIds[`heal-${issue.game_id}`])}
                   onClick={() => handleHealGame(issue.game_id, issue.game_title)}
                 >
                   <BsWrenchAdjustableCircleFill className="me-1" />
-                  {busyId === `heal-${issue.game_id}` ? 'Scanning...' : 'Scan & Auto-Heal'}
+                  {busyIds[`heal-${issue.game_id}`] ? 'Scanning...' : 'Scan & Auto-Heal'}
                 </Button>
 
                 {issue.status === 'open' ? (
                   <Button
                     size="sm"
                     variant="outline-success"
-                    disabled={busyId === issue.id}
+                    disabled={Boolean(busyIds[issue.id])}
                     onClick={() => handleResolve(issue, 'resolved')}
                   >
                     <BsCheck2 className="me-1" /> Mark Resolved
@@ -264,7 +275,7 @@ const IssuesPage = () => {
                   <Button
                     size="sm"
                     variant="outline-warning"
-                    disabled={busyId === issue.id}
+                    disabled={Boolean(busyIds[issue.id])}
                     onClick={() => handleResolve(issue, 'open')}
                   >
                     Reopen
@@ -275,11 +286,11 @@ const IssuesPage = () => {
                   size="sm"
                   variant="outline-danger"
                   className="ms-auto"
-                  disabled={busyId === issue.id}
+                  disabled={Boolean(busyIds[issue.id])}
                   onClick={() => handleDelete(issue.id)}
                   title="Remove log"
                 >
-                  <BsTrash />
+                  {busyIds[issue.id] ? <Spinner size="sm" animation="border" /> : <BsTrash />}
                 </Button>
               </div>
             </Card>

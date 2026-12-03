@@ -46,7 +46,7 @@ const SourcesPage = () => {
   const [customFeedUrl, setCustomFeedUrl] = useState('');
   const [feedItems, setFeedItems] = useState([]);
   const [fetchingFeed, setFetchingFeed] = useState(false);
-  const [importingSlug, setImportingSlug] = useState(null);
+  const [importingSlugs, setImportingSlugs] = useState({});
   const [feedMessage, setFeedMessage] = useState(null);
 
   // Tab 2: Extract from Any Game URL State
@@ -128,8 +128,8 @@ const SourcesPage = () => {
   };
 
   const handleImportFeedItem = async (item, forceMode = null) => {
+    setImportingSlugs((prev) => ({ ...prev, [item.slug]: true }));
     try {
-      setImportingSlug(item.slug);
       setFeedMessage(null);
       const mode = forceMode || item.preferred_mode || 'embed';
       const res = await importAutoFetchGame({
@@ -154,7 +154,11 @@ const SourcesPage = () => {
         text: err.response?.data?.message || err.message,
       });
     } finally {
-      setImportingSlug(null);
+      setImportingSlugs((prev) => {
+        const next = { ...prev };
+        delete next[item.slug];
+        return next;
+      });
     }
   };
 
@@ -393,10 +397,10 @@ const SourcesPage = () => {
                           size="sm"
                           className="w-100"
                           variant={item.already_imported ? 'outline-success' : 'primary'}
-                          disabled={item.already_imported || importingSlug === item.slug}
+                          disabled={item.already_imported || Boolean(importingSlugs[item.slug])}
                           onClick={() => handleImportFeedItem(item)}
                         >
-                          {importingSlug === item.slug ? (
+                          {importingSlugs[item.slug] ? (
                             <><Spinner size="sm" animation="border" className="me-1" /> Importing...</>
                           ) : item.already_imported ? (
                             <><BsCheckCircleFill className="me-1" /> Added to Testing</>
@@ -410,7 +414,7 @@ const SourcesPage = () => {
                             variant="outline-secondary"
                             className="w-100 py-0"
                             style={{ fontSize: '11px' }}
-                            disabled={importingSlug === item.slug}
+                            disabled={Boolean(importingSlugs[item.slug])}
                             onClick={() => handleImportFeedItem(item, 'zip_url')}
                           >
                             Or Download as Cleaned ZIP

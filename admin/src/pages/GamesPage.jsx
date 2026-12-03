@@ -183,6 +183,9 @@ const GamesPage = () => {
   const [games, setGames] = useState([]);
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [statusBusyIds, setStatusBusyIds] = useState({});
+  const [deleteBusyIds, setDeleteBusyIds] = useState({});
   const [filterStatus, setFilterStatus] = useState('all');
   const [filterCategory, setFilterCategory] = useState('all');
   const [filterSource, setFilterSource] = useState('all');
@@ -242,7 +245,7 @@ const GamesPage = () => {
       setHealingGameId(game.id);
       const res = await healGame(game.id);
       notify(res.message || 'Scan & Auto-Heal completed.', 'info');
-      await fetchData();
+      await fetchData({ silent: true });
       if (res.game && testingGame?.id === game.id) {
         setTestingGame(res.game);
       }
@@ -265,7 +268,7 @@ const GamesPage = () => {
         const iss = await getIssues({ gameId: inspectGame.id });
         setInspectIssues(iss.issues || []);
       }
-      await fetchData();
+      await fetchData({ silent: true });
     } catch (err) {
       notify('Failed to resolve issue: ' + err.message, 'danger');
     }
@@ -276,9 +279,13 @@ const GamesPage = () => {
     setTimeout(() => setToastMsg(null), 3200);
   };
 
-  const fetchData = async () => {
+  const fetchData = async ({ silent = false } = {}) => {
     try {
-      setLoading(true);
+      if (!silent && games.length === 0) {
+        setLoading(true);
+      } else {
+        setRefreshing(true);
+      }
       const [gamesData, catsData] = await Promise.all([
         getGames(filterStatus),
         getCategories(),
@@ -289,6 +296,7 @@ const GamesPage = () => {
       console.error('Failed to load data:', err);
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   };
 
@@ -397,7 +405,7 @@ const GamesPage = () => {
       setThumbnailFile(null);
       setZipFile(null);
 
-      await fetchData();
+      await fetchData({ silent: true });
 
       setTimeout(() => {
         setShowUploadModal(false);
@@ -459,7 +467,7 @@ const GamesPage = () => {
 
       await updateGame(editingGame.id, formData);
       setEditSuccess('Game details updated!');
-      await fetchData();
+      await fetchData({ silent: true });
 
       setTimeout(() => {
         setEditingGame(null);
@@ -473,24 +481,48 @@ const GamesPage = () => {
   };
 
   const handleStatusChange = async (gameId, newStatus) => {
+    setStatusBusyIds((prev) => ({ ...prev, [gameId]: true }));
     try {
       await updateGameStatus(gameId, newStatus);
+      setGames((prev) => {
+        const updated = prev.map((g) => (g.id === gameId ? { ...g, status: newStatus } : g));
+        return filterStatus === 'all' || filterStatus === newStatus
+          ? updated
+          : updated.filter((g) => g.id !== gameId);
+      });
+      if (testingGame?.id === gameId) {
+        setTestingGame((prev) => (prev ? { ...prev, status: newStatus } : null));
+      }
       notify(`Game status updated to "${newStatus}".`);
-      fetchData();
+      fetchData({ silent: true });
     } catch (err) {
-      notify('Failed to update status: ' + err.message, 'danger');
+      notify('Failed to update status: ' + (err.response?.data?.message || err.message), 'danger');
+    } finally {
+      setStatusBusyIds((prev) => {
+        const next = { ...prev };
+        delete next[gameId];
+        return next;
+      });
     }
   };
 
   const handleDelete = async (gameId, gameTitle) => {
-    if (window.confirm(`Are you sure you want to delete "${gameTitle}"?`)) {
-      try {
-        await deleteGame(gameId);
-        notify(`"${gameTitle}" deleted permanently.`, 'warning');
-        fetchData();
-      } catch (err) {
-        notify('Failed to delete game: ' + err.message, 'danger');
-      }
+    if (!window.confirm(`Are you sure you want to delete "${gameTitle}"?`)) return;
+    setDeleteBusyIds((prev) => ({ ...prev, [gameId]: true }));
+    try {
+      await deleteGame(gameId);
+      setGames((prev) => prev.filter((g) => g.id !== gameId));
+      if (testingGame?.id === gameId) setTestingGame(null);
+      notify(`"${gameTitle}" deleted permanently.`, 'warning');
+      fetchData({ silent: true });
+    } catch (err) {
+      notify('Failed to delete game: ' + (err.response?.data?.message || err.message), 'danger');
+    } finally {
+      setDeleteBusyIds((prev) => {
+        const next = { ...prev };
+        delete next[gameId];
+        return next;
+      });
     }
   };
 
@@ -568,7 +600,9 @@ const GamesPage = () => {
 
           <div className="d-flex align-items-center gap-2">
             <InputGroup size="sm" style={{ width: '230px' }}>
-              <InputGroup.Text className="bg-light"><BsSearch /></InputGroup.Text>
+              <InputGroup.Text className="bg-light">
+                {refreshing ? <Spinner size="sm" animation="border" /> : <BsSearch />}
+              </InputGroup.Text>
               <Form.Control
                 placeholder="Search title, tag, studio..."
                 value={searchTerm}
@@ -700,28 +734,43 @@ const GamesPage = () => {
                           <Button
                             variant="success"
                             size="sm"
+                            disabled={Boolean(statusBusyIds[game.id])}
                             onClick={() => handleStatusChange(game.id, 'published')}
                             title="Publish Live"
                           >
-                            <BsCheckCircle />
+                            {statusBusyIds[game.id] ? (
+                              <Spinner size="sm" animation="border" />
+                            ) : (
+                              <BsCheckCircle />
+                            )}
                           </Button>
                         ) : (
                           <Button
                             variant="outline-warning"
                             size="sm"
+                            disabled={Boolean(statusBusyIds[game.id])}
                             onClick={() => handleStatusChange(game.id, 'testing')}
                             title="Move to Testing"
                           >
-                            Pause
+                            {statusBusyIds[game.id] ? (
+                              <Spinner size="sm" animation="border" />
+                            ) : (
+                              'Pause'
+                            )}
                           </Button>
                         )}
                         <Button
                           variant="outline-danger"
                           size="sm"
+                          disabled={Boolean(deleteBusyIds[game.id])}
                           onClick={() => handleDelete(game.id, game.title)}
                           title="Delete"
                         >
-                          <BsTrash />
+                          {deleteBusyIds[game.id] ? (
+                            <Spinner size="sm" animation="border" />
+                          ) : (
+                            <BsTrash />
+                          )}
                         </Button>
                       </div>
                     </div>
@@ -846,26 +895,41 @@ const GamesPage = () => {
                             variant="success"
                             size="sm"
                             className="me-2 d-inline-flex align-items-center gap-1"
+                            disabled={Boolean(statusBusyIds[game.id])}
                             onClick={() => handleStatusChange(game.id, 'published')}
                           >
-                            <BsCheckCircle /> Publish
+                            {statusBusyIds[game.id] ? (
+                              <><Spinner size="sm" animation="border" /> Publishing...</>
+                            ) : (
+                              <><BsCheckCircle /> Publish</>
+                            )}
                           </Button>
                         ) : (
                           <Button
                             variant="outline-warning"
                             size="sm"
-                            className="me-2"
+                            className="me-2 d-inline-flex align-items-center gap-1"
+                            disabled={Boolean(statusBusyIds[game.id])}
                             onClick={() => handleStatusChange(game.id, 'testing')}
                           >
-                            Unpublish
+                            {statusBusyIds[game.id] ? (
+                              <><Spinner size="sm" animation="border" /> Pausing...</>
+                            ) : (
+                              'Unpublish'
+                            )}
                           </Button>
                         )}
                         <Button
                           variant="outline-danger"
                           size="sm"
+                          disabled={Boolean(deleteBusyIds[game.id])}
                           onClick={() => handleDelete(game.id, game.title)}
                         >
-                          <BsTrash />
+                          {deleteBusyIds[game.id] ? (
+                            <Spinner size="sm" animation="border" />
+                          ) : (
+                            <BsTrash />
+                          )}
                         </Button>
                       </td>
                     </tr>
@@ -1051,18 +1115,44 @@ const GamesPage = () => {
                 {healingGameId === testingGame.id ? 'Healing...' : 'Scan & Auto-Heal'}
               </Button>
             )}
-            {testingGame?.status !== 'published' && (
-              <Button
-                variant="success"
-                size="sm"
-                onClick={() => {
-                  handleStatusChange(testingGame.id, 'published');
-                  setTestingGame(null);
-                }}
-              >
-                <BsCheckCircle className="me-1" /> Approve &amp; Publish Live
-              </Button>
-            )}
+            {testingGame?.status !== 'published' && (() => {
+              const nextTestGame = filteredGames.find(
+                (g) => g.status === 'testing' && g.id !== testingGame?.id
+              );
+              const isBusy = Boolean(statusBusyIds[testingGame?.id]);
+              return (
+                <>
+                  <Button
+                    variant="success"
+                    size="sm"
+                    disabled={isBusy}
+                    onClick={async () => {
+                      await handleStatusChange(testingGame.id, 'published');
+                      setTestingGame(null);
+                    }}
+                  >
+                    {isBusy ? (
+                      <><Spinner size="sm" animation="border" className="me-1" /> Publishing...</>
+                    ) : (
+                      <><BsCheckCircle className="me-1" /> Approve &amp; Publish Live</>
+                    )}
+                  </Button>
+                  {nextTestGame && (
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      disabled={isBusy}
+                      onClick={async () => {
+                        await handleStatusChange(testingGame.id, 'published');
+                        setTestingGame(nextTestGame);
+                      }}
+                    >
+                      Approve &amp; Next Testing →
+                    </Button>
+                  )}
+                </>
+              );
+            })()}
             <Button variant="secondary" size="sm" onClick={() => setTestingGame(null)}>
               Close
             </Button>
@@ -1102,7 +1192,7 @@ const GamesPage = () => {
                     try {
                       const res = await verifyGame(inspectGame.id);
                       notify(res.message, res.verification_status === 'failed' ? 'warning' : 'success');
-                      await fetchData();
+                      await fetchData({ silent: true });
                       if (res.game) setInspectGame(res.game);
                       const iss = await getIssues({ gameId: inspectGame.id });
                       setInspectIssues(iss.issues || []);
