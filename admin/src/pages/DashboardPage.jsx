@@ -55,6 +55,14 @@ const DashboardPage = () => {
     (a, b) => Number(b.games_count || 0) - Number(a.games_count || 0)
   );
 
+  const sourceBreakdown = Object.entries(
+    games.reduce((acc, g) => {
+      const label = g.source_provider || g.source_type || 'Direct ZIP Upload';
+      acc[label] = (acc[label] || 0) + 1;
+      return acc;
+    }, {})
+  ).sort((a, b) => b[1] - a[1]);
+
   return (
     <div>
       <div className="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
@@ -222,6 +230,20 @@ const DashboardPage = () => {
                     </div>
                   );
                 })}
+              </div>
+            )}
+
+            <hr className="my-3" />
+            <h6 className="fw-bold mb-2">Games by Source <span className="text-muted fw-normal small">(Admin Only)</span></h6>
+            {sourceBreakdown.length === 0 ? (
+              <p className="text-muted small mb-3">No games added yet.</p>
+            ) : (
+              <div className="d-flex flex-wrap gap-2 mb-3">
+                {sourceBreakdown.map(([srcName, srcCount]) => (
+                  <Badge key={srcName} bg="light" text="dark" className="border px-2 py-1 fw-normal">
+                    <span className="fw-semibold">{srcName}</span>: {srcCount}
+                  </Badge>
+                ))}
               </div>
             )}
 

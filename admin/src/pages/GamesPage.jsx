@@ -56,6 +56,7 @@ const EMPTY_FORM = {
   tags: '',
   controls: [],
   source_type: 'zip',
+  source_provider: '',
   source_url: '',
   plays_count: 0,
   likes_count: 0,
@@ -86,6 +87,7 @@ const appendMetadataToFormData = (formData, form) => {
   formData.append('tags', form.tags || '');
   formData.append('controls', JSON.stringify(cleanControls));
   formData.append('source_type', form.source_type || 'zip');
+  if (form.source_provider) formData.append('source_provider', form.source_provider);
   formData.append('source_url', form.source_url || '');
   if (form.game_path) formData.append('game_path', form.game_path.trim());
   formData.append('plays_count', String(Number(form.plays_count) || 0));
@@ -183,6 +185,7 @@ const GamesPage = () => {
   const [loading, setLoading] = useState(true);
   const [filterStatus, setFilterStatus] = useState('all');
   const [filterCategory, setFilterCategory] = useState('all');
+  const [filterSource, setFilterSource] = useState('all');
   const [searchTerm, setSearchTerm] = useState('');
   const [viewMode, setViewMode] = useState('grid'); // 'grid' | 'list'
   const [toastMsg, setToastMsg] = useState(null);
@@ -293,11 +296,26 @@ const GamesPage = () => {
     fetchData();
   }, [filterStatus]);
 
+  const availableSources = useMemo(() => {
+    const counts = {};
+    games.forEach((g) => {
+      const label = g.source_provider || g.source_type || 'Direct ZIP Upload';
+      counts[label] = (counts[label] || 0) + 1;
+    });
+    return Object.entries(counts)
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .map(([name, count]) => ({ name, count }));
+  }, [games]);
+
   const filteredGames = useMemo(() => {
     return games.filter((g) => {
       if (filterCategory !== 'all') {
         const ids = (g.category_ids || '').split(',').map((s) => s.trim());
         if (!ids.includes(String(filterCategory))) return false;
+      }
+      if (filterSource !== 'all') {
+        const srcLabel = g.source_provider || g.source_type || 'Direct ZIP Upload';
+        if (srcLabel !== filterSource) return false;
       }
       if (searchTerm.trim()) {
         const q = searchTerm.toLowerCase();
@@ -305,12 +323,14 @@ const GamesPage = () => {
           g.title?.toLowerCase().includes(q) ||
           g.slug?.toLowerCase().includes(q) ||
           g.tags?.toLowerCase().includes(q) ||
-          g.developer?.toLowerCase().includes(q);
+          g.developer?.toLowerCase().includes(q) ||
+          g.source_provider?.toLowerCase().includes(q) ||
+          g.source_url?.toLowerCase().includes(q);
         if (!matches) return false;
       }
       return true;
     });
-  }, [games, filterCategory, searchTerm]);
+  }, [games, filterCategory, filterSource, searchTerm]);
 
   const handleQuickAddCategory = async (e) => {
     e.preventDefault();
@@ -407,6 +427,7 @@ const GamesPage = () => {
       tags: game.tags || '',
       controls: parseControls(game.controls),
       source_type: game.source_type || 'zip',
+      source_provider: game.source_provider || '',
       source_url: game.source_url || '',
       game_path: game.game_path || '',
       plays_count: game.plays_count || 0,
@@ -529,6 +550,20 @@ const GamesPage = () => {
                 <option key={cat.id} value={cat.id}>{cat.name}</option>
               ))}
             </Form.Select>
+
+            <Form.Select
+              size="sm"
+              style={{ width: '185px' }}
+              value={filterSource}
+              onChange={(e) => setFilterSource(e.target.value)}
+            >
+              <option value="all">All Sources</option>
+              {availableSources.map((src) => (
+                <option key={src.name} value={src.name}>
+                  {src.name} ({src.count})
+                </option>
+              ))}
+            </Form.Select>
           </div>
 
           <div className="d-flex align-items-center gap-2">
@@ -603,15 +638,31 @@ const GamesPage = () => {
                         <Badge bg="dark" className="text-warning"><BsStarFill size={10} /></Badge>
                       )}
                     </div>
-                    <Badge bg="dark" className="position-absolute top-0 end-0 m-2 text-uppercase opacity-75">
-                      {game.source_type || 'zip'} · {formatSizeKb(game.size_kb, game.source_type)}
+                    <Badge bg="dark" className="position-absolute top-0 end-0 m-2 opacity-75">
+                      {game.source_provider || game.source_type || 'zip'} · {formatSizeKb(game.size_kb, game.source_type)}
                     </Badge>
                   </div>
 
                   <Card.Body className="d-flex flex-column p-3">
                     <h6 className="fw-bold mb-1 text-truncate" title={game.title}>{game.title}</h6>
-                    <small className="text-muted mb-2 d-block text-truncate">
+                    <small className="text-muted mb-1 d-block text-truncate">
                       {game.developer || 'No developer set'} · {game.plays_count || 0} plays · {game.likes_count || 0} likes
+                    </small>
+                    <small className="text-secondary mb-2 d-flex align-items-center justify-content-between gap-2" style={{ fontSize: '11px' }}>
+                      <span className="text-truncate">
+                        Origin: <strong>{game.source_provider || game.source_type || 'Direct ZIP'}</strong>
+                      </span>
+                      {game.source_url && /^https?:\/\//i.test(game.source_url) && (
+                        <a
+                          href={game.source_url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-decoration-none flex-shrink-0"
+                          title={game.source_url}
+                        >
+                          Source URL ↗
+                        </a>
+                      )}
                     </small>
 
                     <div className="d-flex flex-wrap gap-1 mb-3">
@@ -728,9 +779,22 @@ const GamesPage = () => {
                         </div>
                       </td>
                       <td>
-                        <Badge bg="light" text="dark" className="border text-uppercase">
-                          {game.source_type || 'zip'}
-                        </Badge>
+                        <div className="d-flex flex-column align-items-start gap-1">
+                          <Badge bg="light" text="dark" className="border">
+                            {game.source_provider || game.source_type || 'zip'}
+                          </Badge>
+                          <small className="text-muted" style={{ fontSize: '11px' }}>
+                            {formatSizeKb(game.size_kb, game.source_type)}
+                            {game.source_url && /^https?:\/\//i.test(game.source_url) && (
+                              <>
+                                {' · '}
+                                <a href={game.source_url} target="_blank" rel="noreferrer" className="text-decoration-none">
+                                  URL ↗
+                                </a>
+                              </>
+                            )}
+                          </small>
+                        </div>
                       </td>
                       <td>
                         <div className="d-flex flex-wrap gap-1">
@@ -1017,6 +1081,14 @@ const GamesPage = () => {
         <Modal.Body className="p-4">
           <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 p-2 px-3 bg-light rounded border">
             <div className="small text-muted text-break">
+              Source: <strong>{inspectGame?.source_provider || inspectGame?.source_type || 'Direct ZIP Upload'}</strong>
+              {inspectGame?.source_url && /^https?:\/\//i.test(inspectGame.source_url) && (
+                <>
+                  {' '}
+                  (<a href={inspectGame.source_url} target="_blank" rel="noreferrer">Open Source URL ↗</a>)
+                </>
+              )}
+              <br />
               Entry Path: <code>{inspectGame?.game_path}</code> · Storage: <strong>{formatSizeKb(inspectGame?.size_kb, inspectGame?.source_type)}</strong>
             </div>
             {inspectGame && (

@@ -74,6 +74,16 @@ export const importAutoFetchGame = async (data) => {
   return res.data;
 };
 
+export const extractUrlMetadata = async (url) => {
+  const res = await api.post('/autofetch/extract-url', { url });
+  return res.data;
+};
+
+export const suggestCategories = async (data) => {
+  const res = await api.post('/categories/suggest', data);
+  return res.data;
+};
+
 export const deleteGame = async (id) => {
   const res = await api.delete(`/games/${id}`);
   return res.data;

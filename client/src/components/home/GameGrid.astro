@@ -32,16 +32,16 @@ const { games = [], title = 'All Games' } = Astro.props;
   ) : (
     <div class="minimal-grid">
       {games.map((game) => {
-        const primaryCategory = game.category_names
-          ? game.category_names.split(',')[0].trim()
-          : 'Action';
+        const displayCategories = game.category_names
+          ? game.category_names.split(',').map((c) => c.trim()).filter(Boolean).slice(0, 2).join(' · ')
+          : 'Game';
 
         return (
           <GameCard
             id={game.id}
             title={game.title}
             slug={game.slug}
-            category={primaryCategory}
+            category={displayCategories}
             thumbnail={game.thumbnail}
             gamePath={game.game_path}
           />

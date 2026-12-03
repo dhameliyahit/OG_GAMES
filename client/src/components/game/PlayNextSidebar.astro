@@ -31,7 +31,17 @@ const { games = [], title = 'Play next' } = Astro.props;
           <a href={`/game/${g.slug}`} class="next-card" title={`Play ${g.title}`}>
             <div class="card-media">
               {thumb ? (
-                <img src={thumb} alt={g.title} loading="lazy" />
+                <>
+                  <img
+                    src={thumb}
+                    alt={g.title}
+                    loading="lazy"
+                    onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='flex';"
+                  />
+                  <div class="card-placeholder" style="display: none;">
+                    <Icon name="lucide:gamepad-2" class="w-6 h-6 text-slate-500" />
+                  </div>
+                </>
               ) : (
                 <div class="card-placeholder">
                   <Icon name="lucide:gamepad-2" class="w-6 h-6 text-slate-500" />

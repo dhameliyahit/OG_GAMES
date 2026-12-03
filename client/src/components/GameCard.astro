@@ -26,18 +26,22 @@ const displayThumb = thumbnail ? getAssetUrl(thumbnail) : '';
 <a href={`/game/${slug}`} class="game-card" title={`Play ${title}`}>
   <div class="game-thumbnail">
     {displayThumb ? (
-      <img src={displayThumb} alt={title} loading="lazy" />
+      <>
+        <img
+          src={displayThumb}
+          alt={title}
+          loading="lazy"
+          onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='flex';"
+        />
+        <div class="game-placeholder" style="display: none;">
+          <Icon name="lucide:gamepad-2" />
+        </div>
+      </>
     ) : (
       <div class="game-placeholder">
         <Icon name="lucide:gamepad-2" />
       </div>
     )}
-
-    <!-- <div class="play-overlay">
-      <div class="play-button">
-        <Icon name="lucide:play" />
-      </div>
-    </div> -->
   </div>
 
   <div class="game-details">

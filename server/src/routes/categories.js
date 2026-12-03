@@ -1,4 +1,5 @@
 import db from '../db/database.js';
+import { matchCategoriesForGame } from '../services/categoryMatcher.js';
 
 export default async function categoryRoutes(fastify, options) {
   // Get all categories with game counts
@@ -50,5 +51,12 @@ export default async function categoryRoutes(fastify, options) {
     } catch (err) {
       return reply.code(400).send({ success: false, message: err.message });
     }
+  });
+
+  // Suggest matching existing DB categories for any title / description / tags / category string
+  fastify.post('/categories/suggest', async (request) => {
+    const { title = '', description = '', tags = '', category = '' } = request.body || {};
+    const result = matchCategoriesForGame({ title, description, tags, category });
+    return { success: true, ...result };
   });
 }

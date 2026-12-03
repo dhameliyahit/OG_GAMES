@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Form, Button, Row, Col, Badge } from 'react-bootstrap';
-import { BsPlusLg, BsTagFill, BsTrash, BsShieldCheck } from 'react-icons/bs';
+import { BsPlusLg, BsTagFill, BsTrash, BsShieldCheck, BsMagic } from 'react-icons/bs';
+import { suggestCategories } from '../services/api';
 
 const CONTROL_PRESETS = {
   wasd: [
@@ -38,6 +39,27 @@ const GameFormFields = ({
   onThumbnailChange,
   existingThumbnailUrl = '',
 }) => {
+  const [matchingCats, setMatchingCats] = useState(false);
+
+  const handleAutoMatchCategories = async () => {
+    try {
+      setMatchingCats(true);
+      const res = await suggestCategories({
+        title: form.title,
+        description: form.description,
+        tags: form.tags,
+      });
+      if (Array.isArray(res.matchedIds) && res.matchedIds.length > 0) {
+        setForm((prev) => ({
+          ...prev,
+          categoryIds: [...new Set([...(prev.categoryIds || []), ...res.matchedIds])],
+        }));
+      }
+    } finally {
+      setMatchingCats(false);
+    }
+  };
+
   const updateField = (key, value) => {
     setForm((prev) => ({ ...prev, [key]: value }));
   };
@@ -138,17 +160,31 @@ const GameFormFields = ({
       {/* MULTI-CATEGORY SELECT */}
       <Form.Group className="mb-3">
         <div className="d-flex justify-content-between align-items-center mb-1">
-          <Form.Label className="fw-semibold mb-0">Categories</Form.Label>
-          <Button
-            variant="outline-primary"
-            size="sm"
-            className="py-0 px-2"
-            style={{ fontSize: '12px' }}
-            onClick={onOpenAddCategory}
-            type="button"
-          >
-            <BsPlusLg className="me-1" /> Add Category
-          </Button>
+          <Form.Label className="fw-semibold mb-0">Categories (Multi-select)</Form.Label>
+          <div className="d-flex gap-1">
+            <Button
+              variant="outline-success"
+              size="sm"
+              className="py-0 px-2"
+              style={{ fontSize: '12px' }}
+              onClick={handleAutoMatchCategories}
+              disabled={matchingCats || (!form.title && !form.tags && !form.description)}
+              type="button"
+              title="Automatically match existing categories from title, tags & description"
+            >
+              <BsMagic className="me-1" /> {matchingCats ? 'Matching...' : 'Auto-Match'}
+            </Button>
+            <Button
+              variant="outline-primary"
+              size="sm"
+              className="py-0 px-2"
+              style={{ fontSize: '12px' }}
+              onClick={onOpenAddCategory}
+              type="button"
+            >
+              <BsPlusLg className="me-1" /> Add Category
+            </Button>
+          </div>
         </div>
 
         <div className="p-2 border rounded-3 bg-light d-flex flex-wrap gap-2" style={{ maxHeight: '115px', overflowY: 'auto' }}>

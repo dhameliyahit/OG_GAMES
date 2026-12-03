@@ -13,6 +13,7 @@ const gameUrl = game.source_type === 'embed' && game.source_url
   : getAssetUrl(game.game_path);
 const displayThumb = game.thumbnail ? getAssetUrl(game.thumbnail) : '';
 const primaryCat = game.category_names ? game.category_names.split(',')[0].trim() : 'Game';
+const isPortrait = game.orientation?.toLowerCase() === 'portrait';
 const apiBase = import.meta.env.DEV ? 'http://localhost:7000/api' : '/api';
 
 const formatCount = (n?: number) => {
@@ -33,11 +34,11 @@ const formatCount = (n?: number) => {
   data-api-base={apiBase}
   data-likes={Number(game.likes_count || 0)}
 >
-  <!-- 16:9 Interactive Game Stage -->
-  <div class="cg-stage" id="stage-frame-box">
+  <!-- 16:9 or Portrait Interactive Game Stage -->
+  <div class={`cg-stage ${isPortrait ? 'is-portrait' : ''}`} id="stage-frame-box">
     <div class="cg-stage-loader" id="stage-loader">
       {displayThumb ? (
-        <img src={displayThumb} alt={game.title} class="cg-loader-thumb" />
+        <img src={displayThumb} alt={game.title} class="cg-loader-thumb" onerror="this.style.display='none'" />
       ) : (
         <div class="cg-loader-icon-box">
           <Icon name="lucide:gamepad-2" class="w-12 h-12 text-indigo-400" />
@@ -55,7 +56,8 @@ const formatCount = (n?: number) => {
       id="game-iframe-el"
       src={gameUrl}
       title={game.title}
-      allow="autoplay; fullscreen; keyboard; gamepad"
+      allow="autoplay; fullscreen; keyboard; gamepad; clipboard-write"
+      referrerpolicy="no-referrer-when-downgrade"
       loading="eager"
       onload="document.getElementById('stage-loader').style.display='none'"
     ></iframe>
@@ -403,6 +405,20 @@ const formatCount = (n?: number) => {
     height: 100%;
     display: block;
     border: none;
+  }
+
+  .cg-stage.is-portrait {
+    display: flex;
+    justify-content: center;
+    background: radial-gradient(circle at center, #181a28 0%, #05060a 100%);
+  }
+
+  .cg-stage.is-portrait iframe {
+    width: 100%;
+    max-width: 460px;
+    border-left: 1px solid rgba(255, 255, 255, 0.08);
+    border-right: 1px solid rgba(255, 255, 255, 0.08);
+    background: #000;
   }
 
   .fs-exit-pill {

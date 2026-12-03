@@ -5,6 +5,7 @@ import db from '../db/database.js';
 import { processGameZip, healAndAuditExistingGame } from '../services/zipService.js';
 import { recordGameIssue, clearAuditIssuesForGame, recalculateGameHealth } from '../services/issueService.js';
 import { runAutomatedVerification } from '../services/verifyService.js';
+import { matchCategoriesForGame } from '../services/categoryMatcher.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -52,14 +53,21 @@ const toCleanSlug = (value) =>
 const GAME_SELECT = `
   SELECT 
     g.*, 
-    COALESCE(GROUP_CONCAT(c.name, ', '), '') as category_names,
-    COALESCE(GROUP_CONCAT(c.slug, ','), '') as category_slugs,
-    COALESCE(GROUP_CONCAT(c.id, ','), '') as category_ids,
+    COALESCE((
+      SELECT GROUP_CONCAT(name, ', ')
+      FROM (SELECT c.name FROM game_categories gc2 JOIN categories c ON gc2.category_id = c.id WHERE gc2.game_id = g.id ORDER BY c.id)
+    ), '') as category_names,
+    COALESCE((
+      SELECT GROUP_CONCAT(slug, ',')
+      FROM (SELECT c.slug FROM game_categories gc2 JOIN categories c ON gc2.category_id = c.id WHERE gc2.game_id = g.id ORDER BY c.id)
+    ), '') as category_slugs,
+    COALESCE((
+      SELECT GROUP_CONCAT(id, ',')
+      FROM (SELECT c.id FROM game_categories gc2 JOIN categories c ON gc2.category_id = c.id WHERE gc2.game_id = g.id ORDER BY c.id)
+    ), '') as category_ids,
     (SELECT COUNT(*) FROM game_issues gi WHERE gi.game_id = g.id AND gi.status = 'open') as open_issues_count,
     (SELECT COUNT(*) FROM game_issues gi WHERE gi.game_id = g.id AND gi.status = 'auto_fixed') as fixed_issues_count
   FROM games g 
-  LEFT JOIN game_categories gc ON g.id = gc.game_id
-  LEFT JOIN categories c ON gc.category_id = c.id
 `;
 
 export default async function gameRoutes(fastify, options) {
@@ -84,8 +92,6 @@ export default async function gameRoutes(fastify, options) {
     if (whereClauses.length > 0) {
       query += ' WHERE ' + whereClauses.join(' AND ');
     }
-
-    query += ' GROUP BY g.id';
 
     if (sort === 'popular') {
       query += ' ORDER BY g.plays_count DESC, g.likes_count DESC, g.created_at DESC';
@@ -115,7 +121,6 @@ export default async function gameRoutes(fastify, options) {
     const query = `
       ${GAME_SELECT}
       WHERE ${isNum ? 'g.id = ?' : 'g.slug = ?'}
-      GROUP BY g.id
     `;
 
     const game = db.prepare(query).get(identifier);
@@ -164,9 +169,17 @@ export default async function gameRoutes(fastify, options) {
       is_featured,
     } = fields;
 
-    const cleanSourceType = ['zip', 'itch', 'httrack', 'embed'].includes(source_type)
+    const cleanSourceType = ['zip', 'itch', 'httrack', 'github', 'embed'].includes(source_type)
       ? source_type
       : 'zip';
+    const defaultProviderMap = {
+      itch: 'Itch.io',
+      httrack: 'WinHTTrack',
+      github: 'GitHub',
+      embed: 'External Embed URL',
+      zip: 'Direct ZIP Upload',
+    };
+    const cleanSourceProvider = (fields.source_provider || '').trim() || defaultProviderMap[cleanSourceType] || 'Direct ZIP Upload';
     const cleanSourceUrl = (source_url || '').trim();
 
     if (!title) {
@@ -190,7 +203,11 @@ export default async function gameRoutes(fastify, options) {
       });
     }
 
-    const categoryIds = parseCategoryIds(fields.category_ids);
+    let categoryIds = parseCategoryIds(fields.category_ids);
+    if (categoryIds.length === 0) {
+      const suggested = matchCategoriesForGame({ title, description, tags });
+      categoryIds = suggested.matchedIds;
+    }
     const slug = toCleanSlug(fields.slug || title);
 
     if (!slug) {
@@ -221,10 +238,10 @@ export default async function gameRoutes(fastify, options) {
       const stmt = db.prepare(`
         INSERT INTO games (
           title, slug, description, developer, release_date, game_engine,
-          platforms, orientation, tags, controls, source_type, source_url,
+          platforms, orientation, tags, controls, source_type, source_provider, source_url,
           category_id, thumbnail, game_path, status, plays_count, likes_count, size_kb, is_featured
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'testing', ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'testing', ?, ?, ?, ?)
       `);
 
       const firstCatId = categoryIds.length > 0 ? categoryIds[0] : null;
@@ -243,6 +260,7 @@ export default async function gameRoutes(fastify, options) {
         tags || '',
         normalizeControlsJson(controls),
         cleanSourceType,
+        cleanSourceProvider,
         cleanSourceUrl,
         firstCatId,
         thumbnailName ? `/uploads/${thumbnailName}` : '',
@@ -351,6 +369,19 @@ export default async function gameRoutes(fastify, options) {
       : existing.is_featured;
 
     const nextSourceType = fields.source_type ?? existing.source_type ?? 'zip';
+    const updateProviderDefaults = {
+      itch: 'Itch.io',
+      httrack: 'WinHTTrack',
+      github: 'GitHub',
+      embed: 'External Embed URL',
+      zip: 'Direct ZIP Upload',
+    };
+    const nextSourceProvider =
+      fields.source_provider !== undefined && String(fields.source_provider).trim()
+        ? String(fields.source_provider).trim()
+        : ((existing.source_provider && nextSourceType === existing.source_type)
+            ? existing.source_provider
+            : (updateProviderDefaults[nextSourceType] || existing.source_provider || 'Direct ZIP Upload'));
     const nextSourceUrl = fields.source_url !== undefined ? String(fields.source_url).trim() : (existing.source_url || '');
     const nextGamePath = nextSourceType === 'embed' && /^https?:\/\//i.test(nextSourceUrl)
       ? nextSourceUrl
@@ -374,6 +405,7 @@ export default async function gameRoutes(fastify, options) {
         tags = ?,
         controls = ?,
         source_type = ?,
+        source_provider = ?,
         source_url = ?,
         game_path = ?,
         plays_count = ?,
@@ -396,6 +428,7 @@ export default async function gameRoutes(fastify, options) {
         ? normalizeControlsJson(fields.controls)
         : existing.controls,
       nextSourceType,
+      nextSourceProvider,
       nextSourceUrl,
       nextGamePath,
       nextPlays,
@@ -414,7 +447,7 @@ export default async function gameRoutes(fastify, options) {
       }
     }
 
-    const updated = db.prepare(`${GAME_SELECT} WHERE g.id = ? GROUP BY g.id`).get(id);
+    const updated = db.prepare(`${GAME_SELECT} WHERE g.id = ?`).get(id);
     return { success: true, message: 'Game details updated successfully.', game: updated };
   });
 
@@ -428,7 +461,7 @@ export default async function gameRoutes(fastify, options) {
 
     if (game.source_type === 'embed') {
       const verification = await runAutomatedVerification(game.id);
-      const updated = db.prepare(`${GAME_SELECT} WHERE g.id = ? GROUP BY g.id`).get(game.id);
+      const updated = db.prepare(`${GAME_SELECT} WHERE g.id = ?`).get(game.id);
       return {
         success: true,
         message: `Embed game verified (${verification.verification_status}).`,
@@ -455,7 +488,7 @@ export default async function gameRoutes(fastify, options) {
 
     const verification = await runAutomatedVerification(game.id);
     const healthStatus = recalculateGameHealth(game.id);
-    const updated = db.prepare(`${GAME_SELECT} WHERE g.id = ? GROUP BY g.id`).get(game.id);
+    const updated = db.prepare(`${GAME_SELECT} WHERE g.id = ?`).get(game.id);
 
     return {
       success: true,
@@ -473,7 +506,7 @@ export default async function gameRoutes(fastify, options) {
     const { id } = request.params;
     try {
       const verification = await runAutomatedVerification(id);
-      const updated = db.prepare(`${GAME_SELECT} WHERE g.id = ? GROUP BY g.id`).get(id);
+      const updated = db.prepare(`${GAME_SELECT} WHERE g.id = ?`).get(id);
       return {
         success: true,
         message: `Automated verification status: ${verification.verification_status}`,
