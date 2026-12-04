@@ -11,6 +11,7 @@ interface Props {
   thumbnail?: string;
   gamePath?: string;
   votes?: string;
+  createdAt?: string;
 }
 
 const {
@@ -18,8 +19,19 @@ const {
   slug,
   category = 'Action',
   thumbnail = '',
+  createdAt = '',
 } = Astro.props;
 
+const formatRelativeAdded = (dateStr?: string) => {
+  if (!dateStr) return '';
+  const ts = new Date(dateStr.includes('T') ? dateStr : `${dateStr.replace(' ', 'T')}Z`).getTime();
+  if (Number.isNaN(ts)) return '';
+  const diffDays = (Date.now() - ts) / (1000 * 60 * 60 * 24);
+  if (diffDays <= 7) return 'NEW';
+  return '';
+};
+
+const badgeLabel = formatRelativeAdded(createdAt);
 const displayThumb = thumbnail ? getAssetUrl(thumbnail) : '';
 ---
 
@@ -42,6 +54,7 @@ const displayThumb = thumbnail ? getAssetUrl(thumbnail) : '';
         <Icon name="lucide:gamepad-2" />
       </div>
     )}
+    {badgeLabel && <span class="card-new-badge">{badgeLabel}</span>}
   </div>
 
   <div class="game-details">
@@ -75,6 +88,21 @@ const displayThumb = thumbnail ? getAssetUrl(thumbnail) : '';
     display: block;
     object-fit: cover;
     transition: transform 0.35s ease;
+  }
+
+  .card-new-badge {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    padding: 2px 7px;
+    border-radius: 6px;
+    background: linear-gradient(135deg, #684afc, #8b5cf6);
+    color: #fff;
+    font-size: 0.64rem;
+    font-weight: 800;
+    letter-spacing: 0.5px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+    z-index: 2;
   }
 
   .game-placeholder {

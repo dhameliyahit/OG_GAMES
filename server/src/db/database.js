@@ -120,6 +120,20 @@ for (const [colName, colDef] of requiredGameCols) {
   }
 }
 
+// Backfill source_provider on pre-existing games migrated from earlier DB versions
+db.exec(`
+  UPDATE games SET source_provider = CASE
+    WHEN source_url LIKE '%gamemonetize%' THEN 'GameMonetize'
+    WHEN source_url LIKE '%onlinegames%' OR source_url LIKE '%wgplayground%' THEN 'OnlineGames.io'
+    WHEN source_type = 'itch' THEN 'Itch.io'
+    WHEN source_type = 'httrack' THEN 'WinHTTrack'
+    WHEN source_type = 'github' THEN 'GitHub'
+    WHEN source_type = 'embed' THEN 'External Embed URL'
+    ELSE 'Direct ZIP Upload'
+  END
+  WHERE source_provider IS NULL OR TRIM(source_provider) = '';
+`);
+
 // Seed base categories only when categories table is empty
 const { count } = db.prepare('SELECT COUNT(*) as count FROM categories').get();
 if (count === 0) {

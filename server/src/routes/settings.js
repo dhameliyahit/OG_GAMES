@@ -1,4 +1,5 @@
 import db from '../db/database.js';
+import { requireAdmin } from '../utils/authToken.js';
 
 // In-memory RAM cache for sub-millisecond reads (< 1ms)
 let settingsCache = null;
@@ -7,7 +8,9 @@ export const loadSettingsCache = () => {
   const rows = db.prepare('SELECT key, value FROM site_settings').all();
   const obj = {};
   for (const row of rows) {
-    obj[row.key] = row.value;
+    if (!row.key.startsWith('_')) {
+      obj[row.key] = row.value;
+    }
   }
   settingsCache = obj;
   return settingsCache;
@@ -30,7 +33,7 @@ export default async function settingsRoutes(fastify, options) {
   });
 
   // Update settings atomically & refresh RAM cache immediately
-  fastify.put('/settings', async (request, reply) => {
+  fastify.put('/settings', { preHandler: requireAdmin }, async (request, reply) => {
     const start = performance.now();
     const payload = request.body || {};
     if (typeof payload !== 'object' || Array.isArray(payload)) {
@@ -46,7 +49,7 @@ export default async function settingsRoutes(fastify, options) {
     `);
 
     for (const [key, val] of Object.entries(payload)) {
-      if (/^[a-z0-9_]+$/i.test(key)) {
+      if (/^[a-z0-9_]+$/i.test(key) && !key.startsWith('_')) {
         upsert.run(key, val === null || val === undefined ? '' : String(val));
       }
     }

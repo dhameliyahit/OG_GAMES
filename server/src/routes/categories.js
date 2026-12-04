@@ -1,5 +1,6 @@
 import db from '../db/database.js';
 import { matchCategoriesForGame } from '../services/categoryMatcher.js';
+import { requireAdmin } from '../utils/authToken.js';
 
 export default async function categoryRoutes(fastify, options) {
   // Get all categories with game counts
@@ -15,7 +16,7 @@ export default async function categoryRoutes(fastify, options) {
   });
 
   // Create new category
-  fastify.post('/categories', async (request, reply) => {
+  fastify.post('/categories', { preHandler: requireAdmin }, async (request, reply) => {
     let { name, slug, description } = request.body || {};
     if (!name || !name.trim()) {
       return reply.code(400).send({ success: false, message: 'Category name is required.' });
@@ -42,7 +43,7 @@ export default async function categoryRoutes(fastify, options) {
   });
 
   // Delete category
-  fastify.delete('/categories/:id', async (request, reply) => {
+  fastify.delete('/categories/:id', { preHandler: requireAdmin }, async (request, reply) => {
     const { id } = request.params;
     try {
       db.prepare('DELETE FROM game_categories WHERE category_id = ?').run(id);
@@ -54,7 +55,7 @@ export default async function categoryRoutes(fastify, options) {
   });
 
   // Suggest matching existing DB categories for any title / description / tags / category string
-  fastify.post('/categories/suggest', async (request) => {
+  fastify.post('/categories/suggest', { preHandler: requireAdmin }, async (request) => {
     const { title = '', description = '', tags = '', category = '' } = request.body || {};
     const result = matchCategoriesForGame({ title, description, tags, category });
     return { success: true, ...result };

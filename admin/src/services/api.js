@@ -15,6 +15,43 @@ const api = axios.create({
   baseURL: API_BASE,
 });
 
+export const ADMIN_TOKEN_KEY = 'oggames_admin_token';
+
+api.interceptors.request.use((config) => {
+  const token = typeof window !== 'undefined' ? localStorage.getItem(ADMIN_TOKEN_KEY) : null;
+  if (token) {
+    config.headers = config.headers || {};
+    config.headers.Authorization = `Bearer ${token}`;
+  }
+  return config;
+});
+
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (error.response?.status === 401 && typeof window !== 'undefined') {
+      const reqUrl = error.config?.url || '';
+      if (!reqUrl.includes('/auth/login')) {
+        localStorage.removeItem(ADMIN_TOKEN_KEY);
+        localStorage.removeItem('oggames_admin_user');
+        localStorage.removeItem('admin_user');
+        window.dispatchEvent(new CustomEvent('oggames-admin-unauthorized'));
+      }
+    }
+    return Promise.reject(error);
+  }
+);
+
+export const loginAdmin = async (email, password) => {
+  const res = await api.post('/auth/login', { email, password });
+  return res.data;
+};
+
+export const verifyAdminToken = async () => {
+  const res = await api.get('/auth/verify');
+  return res.data;
+};
+
 export const getCategories = async () => {
   const res = await api.get('/categories');
   return res.data.categories || [];
@@ -69,6 +106,11 @@ export const previewAutoFetch = async (data) => {
   return res.data;
 };
 
+export const syncOnlineGamesCategories = async () => {
+  const res = await api.post('/autofetch/sync-onlinegames-categories');
+  return res.data;
+};
+
 export const importAutoFetchGame = async (data) => {
   const res = await api.post('/autofetch/import', data);
   return res.data;
@@ -104,6 +146,11 @@ export const updateIssue = async (id, data) => {
 
 export const deleteIssue = async (id) => {
   const res = await api.delete(`/issues/${id}`);
+  return res.data;
+};
+
+export const scanAllGamesHealth = async () => {
+  const res = await api.post('/issues/scan-all');
   return res.data;
 };
 

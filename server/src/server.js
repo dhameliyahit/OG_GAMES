@@ -11,6 +11,7 @@ import gameRoutes from './routes/games.js';
 import settingsRoutes from './routes/settings.js';
 import issueRoutes from './routes/issues.js';
 import autofetchRoutes from './routes/autofetch.js';
+import authRoutes from './routes/auth.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -50,10 +51,14 @@ if (!fs.existsSync(gamesRoot)) {
 await fastify.register(fastifyStatic, {
   root: gamesRoot,
   prefix: '/games/',
-  decorateReply: false
+  decorateReply: false,
+  setHeaders(res) {
+    res.setHeader('Permissions-Policy', 'microphone=(), camera=(), geolocation=()');
+  }
 });
 
 // 5. Register API Routes
+await fastify.register(authRoutes, { prefix: '/api' });
 await fastify.register(categoryRoutes, { prefix: '/api' });
 await fastify.register(gameRoutes, { prefix: '/api' });
 await fastify.register(settingsRoutes, { prefix: '/api' });

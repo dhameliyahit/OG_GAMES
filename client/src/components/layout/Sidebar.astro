@@ -53,6 +53,17 @@ const getCatIcon = (slug: string) => {
           </a>
         );
       })}
+      <button
+        id="sidebar-recent-btn"
+        type="button"
+        class="nav-row nav-btn-row"
+        title="Recently Played"
+      >
+        <span class="nav-icon">
+          <Icon name="lucide:history" class="w-[18px] h-[18px]" />
+        </span>
+        <span class="nav-label">Recently Played</span>
+      </button>
     </div>
 
     {categories.length > 0 && (
@@ -71,10 +82,24 @@ const getCatIcon = (slug: string) => {
                   <Icon name={getCatIcon(cat.slug)} class="w-[18px] h-[18px]" />
                 </span>
                 <span class="nav-label">{cat.name}</span>
+                {Number(cat.games_count || 0) > 0 && (
+                  <span class="nav-count">{cat.games_count}</span>
+                )}
               </a>
             );
           })}
-        </div>
+          <button
+        id="sidebar-recent-btn"
+        type="button"
+        class="nav-row nav-btn-row"
+        title="Recently Played"
+      >
+        <span class="nav-icon">
+          <Icon name="lucide:history" class="w-[18px] h-[18px]" />
+        </span>
+        <span class="nav-label">Recently Played</span>
+      </button>
+    </div>
       </>
     )}
   </nav>
@@ -172,6 +197,35 @@ const getCatIcon = (slug: string) => {
     font-weight: 500;
     opacity: 0;
     transition: opacity 0.15s ease;
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .nav-count {
+    font-size: 0.7rem;
+    font-weight: 700;
+    color: #9CA3AF;
+    background: rgba(255, 255, 255, 0.08);
+    padding: 1px 6px;
+    border-radius: 999px;
+    opacity: 0;
+    transition: opacity 0.15s ease;
+  }
+
+  .cg-sidebar:hover .nav-count,
+  .cg-sidebar.expanded .nav-count {
+    opacity: 1;
+  }
+
+  .nav-btn-row {
+    width: 100%;
+    background: transparent;
+    border: none;
+    text-align: left;
+    cursor: pointer;
+    font-family: inherit;
   }
 
   .nav-row.active .nav-label {
@@ -209,5 +263,9 @@ const getCatIcon = (slug: string) => {
 
   window.addEventListener('toggle-sidebar', () => {
     sidebar?.classList.toggle('expanded');
+  });
+
+  document.getElementById('sidebar-recent-btn')?.addEventListener('click', () => {
+    window.dispatchEvent(new CustomEvent('open-recent-games'));
   });
 </script>

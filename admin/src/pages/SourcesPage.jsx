@@ -29,6 +29,7 @@ import {
   importAutoFetchGame,
   extractUrlMetadata,
   getCategories,
+  syncOnlineGamesCategories,
 } from '../services/api';
 
 const HTTRACK_SCAN_RULE = '+*.png +*.jpg +*.jpeg +*.webp +*.svg +*.css +*.js +*.json +*.mp3 +*.ogg +*.wav +*.wasm +*.data';
@@ -47,6 +48,10 @@ const SourcesPage = () => {
   const [feedItems, setFeedItems] = useState([]);
   const [fetchingFeed, setFetchingFeed] = useState(false);
   const [importingSlugs, setImportingSlugs] = useState({});
+  const [syncingCats, setSyncingCats] = useState(false);
+  const [enrichOnlineGames, setEnrichOnlineGames] = useState(true);
+  const [autoCreateCats, setAutoCreateCats] = useState(true);
+  const [batchProgress, setBatchProgress] = useState(null);
   const [feedMessage, setFeedMessage] = useState(null);
 
   // Tab 2: Extract from Any Game URL State
@@ -136,6 +141,8 @@ const SourcesPage = () => {
         mode,
         ...item,
         category_ids: item.matched_category_ids || [],
+        enrich: enrichOnlineGames,
+        auto_create_categories: autoCreateCats,
       });
       setFeedItems((prev) =>
         prev.map((x) =>
@@ -144,6 +151,7 @@ const SourcesPage = () => {
             : x
         )
       );
+      loadCategories();
       setFeedMessage({
         variant: res.verification?.verification_status === 'failed' ? 'warning' : 'success',
         text: res.message,
@@ -160,6 +168,75 @@ const SourcesPage = () => {
         return next;
       });
     }
+  };
+
+  const handleSyncOnlineGamesCategories = async () => {
+    try {
+      setSyncingCats(true);
+      setFeedMessage(null);
+      const res = await syncOnlineGamesCategories();
+      if (Array.isArray(res.categories)) {
+        setDbCategories(res.categories);
+      } else {
+        await loadCategories();
+      }
+      setFeedMessage({ variant: 'success', text: res.message });
+    } catch (err) {
+      setFeedMessage({
+        variant: 'danger',
+        text: err.response?.data?.message || err.message || 'Category sync failed.',
+      });
+    } finally {
+      setSyncingCats(false);
+    }
+  };
+
+  const handleImportAllVisible = async () => {
+    const pending = feedItems.filter((x) => !x.already_imported);
+    if (pending.length === 0) return;
+
+    let okCount = 0;
+    let failCount = 0;
+    setBatchProgress({ done: 0, total: pending.length });
+
+    for (let i = 0; i < pending.length; i++) {
+      const item = pending[i];
+      setImportingSlugs((prev) => ({ ...prev, [item.slug]: true }));
+      try {
+        const mode = item.preferred_mode || 'embed';
+        const res = await importAutoFetchGame({
+          mode,
+          ...item,
+          category_ids: item.matched_category_ids || [],
+          enrich: enrichOnlineGames,
+          auto_create_categories: autoCreateCats,
+        });
+        okCount += 1;
+        setFeedItems((prev) =>
+          prev.map((x) =>
+            x.slug === item.slug
+              ? { ...x, already_imported: true, imported_status: res.verification?.verification_status }
+              : x
+          )
+        );
+      } catch {
+        failCount += 1;
+      } finally {
+        setImportingSlugs((prev) => {
+          const next = { ...prev };
+          delete next[item.slug];
+          return next;
+        });
+        setBatchProgress({ done: i + 1, total: pending.length });
+      }
+    }
+
+    await loadCategories();
+    setBatchProgress(null);
+    setFeedMessage({
+      variant: failCount > 0 ? 'warning' : 'success',
+      text: `Batch import finished: ${okCount} added to Testing queue${failCount > 0 ? `, ${failCount} skipped/failed` : ''}.`,
+    });
   };
 
   const handleExtractUrl = async (e) => {
@@ -329,6 +406,8 @@ const SourcesPage = () => {
                     <option value={12}>12</option>
                     <option value={24}>24</option>
                     <option value={48}>48</option>
+                    <option value={100}>100</option>
+                    <option value={300}>300</option>
                   </Form.Select>
                 </Col>
 
@@ -342,11 +421,65 @@ const SourcesPage = () => {
                   </Button>
                 </Col>
               </Row>
+
+              {provider === 'onlinegames' && (
+                <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-3 pt-2 border-top">
+                  <div className="d-flex flex-wrap gap-3 align-items-center">
+                    <Form.Check
+                      type="switch"
+                      id="enrich-onlinegames-switch"
+                      label={<span className="small">Enrich full page data (Developer, Controls, Release Date, Description)</span>}
+                      checked={enrichOnlineGames}
+                      onChange={(e) => setEnrichOnlineGames(e.target.checked)}
+                    />
+                    <Form.Check
+                      type="switch"
+                      id="autocreate-cats-switch"
+                      label={<span className="small">Auto-create &amp; link missing OnlineGames.io categories</span>}
+                      checked={autoCreateCats}
+                      onChange={(e) => setAutoCreateCats(e.target.checked)}
+                    />
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline-primary"
+                    disabled={syncingCats}
+                    onClick={handleSyncOnlineGamesCategories}
+                  >
+                    {syncingCats ? (
+                      <><Spinner size="sm" animation="border" className="me-1" /> Syncing Categories...</>
+                    ) : (
+                      <><BsTagFill className="me-1" /> Sync OnlineGames.io Categories</>
+                    )}
+                  </Button>
+                </div>
+              )}
             </Form>
           </Card>
 
           {feedItems.length > 0 && (
-            <Row className="g-3">
+            <>
+              <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <span className="small text-muted fw-semibold">
+                  Showing {feedItems.length} catalog games ({feedItems.filter((x) => !x.already_imported).length} new)
+                </span>
+                {feedItems.some((x) => !x.already_imported) && (
+                  <Button
+                    size="sm"
+                    variant="success"
+                    disabled={Boolean(batchProgress)}
+                    onClick={handleImportAllVisible}
+                  >
+                    {batchProgress ? (
+                      <><Spinner size="sm" animation="border" className="me-1" /> Importing {batchProgress.done}/{batchProgress.total}...</>
+                    ) : (
+                      <><BsPlusLg className="me-1" /> Import All Visible ({feedItems.filter((x) => !x.already_imported).length})</>
+                    )}
+                  </Button>
+                )}
+              </div>
+              <Row className="g-3">
               {feedItems.map((item, idx) => (
                 <Col key={item.slug + (item.url || item.zip_url)} xs={12} sm={6} lg={4} xl={3}>
                   <Card className="h-100 border-0 shadow-sm overflow-hidden">
@@ -426,6 +559,7 @@ const SourcesPage = () => {
                 </Col>
               ))}
             </Row>
+            </>
           )}
         </Tab>
 

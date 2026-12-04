@@ -56,7 +56,7 @@ const formatCount = (n?: number) => {
       id="game-iframe-el"
       src={gameUrl}
       title={game.title}
-      allow="autoplay; fullscreen; keyboard; gamepad; clipboard-write"
+      allow="autoplay *; fullscreen *; keyboard-map *; gamepad *; clipboard-write; microphone 'none'; camera 'none'"
       referrerpolicy="no-referrer-when-downgrade"
       loading="eager"
       onload="document.getElementById('stage-loader').style.display='none'"
@@ -217,6 +217,23 @@ const formatCount = (n?: number) => {
 
     renderButtons();
 
+    // Record in Recently Played history (localStorage) for Recently Played Modal
+    if (slug && title) {
+      try {
+        const rawRecent = JSON.parse(localStorage.getItem('og-recent-games') || '[]');
+        const list = Array.isArray(rawRecent) ? rawRecent.filter((g) => g && g.slug !== slug) : [];
+        list.unshift({
+          slug,
+          title,
+          thumbnail: thumb,
+          category,
+          playedAt: Date.now(),
+        });
+        localStorage.setItem('og-recent-games', JSON.stringify(list.slice(0, 20)));
+        window.dispatchEvent(new CustomEvent('recent-games-updated'));
+      } catch {}
+    }
+
     // Increment real play count once per session visit
     if (slug && !sessionStorage.getItem(`og-played-${slug}`)) {
       sessionStorage.setItem(`og-played-${slug}`, '1');
@@ -358,8 +375,8 @@ const formatCount = (n?: number) => {
     const volOff = player.querySelector('#vol-icon-off');
     let isMuted = false;
 
-    volumeBtn?.addEventListener('click', () => {
-      isMuted = !isMuted;
+    const applyMuteState = (muted: boolean) => {
+      isMuted = muted;
       volOn?.classList.toggle('hidden', isMuted);
       volOff?.classList.toggle('hidden', !isMuted);
 
@@ -372,6 +389,14 @@ const formatCount = (n?: number) => {
         }
         iframe?.contentWindow?.postMessage({ type: 'toggle-sound', muted: isMuted }, '*');
       } catch {}
+    };
+
+    volumeBtn?.addEventListener('click', () => {
+      applyMuteState(!isMuted);
+    });
+
+    window.addEventListener('pagehide', () => {
+      applyMuteState(true);
     });
 
     setTimeout(() => {

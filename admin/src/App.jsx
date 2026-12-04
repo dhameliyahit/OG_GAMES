@@ -1,5 +1,6 @@
 import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { Spinner } from 'react-bootstrap';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import LoginPage from './pages/LoginPage';
 import AdminLayout from './components/AdminLayout';
@@ -10,9 +11,22 @@ import SourcesPage from './pages/SourcesPage';
 import SettingsPage from './pages/SettingsPage';
 import IssuesPage from './pages/IssuesPage';
 
+const FullPageAuthSpinner = () => (
+  <div className="d-flex justify-content-center align-items-center min-vh-100 bg-light">
+    <Spinner animation="border" variant="primary" />
+  </div>
+);
+
 const ProtectedRoute = ({ children }) => {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, authLoading } = useAuth();
+  if (authLoading) return <FullPageAuthSpinner />;
   return isAuthenticated ? children : <Navigate to="/login" replace />;
+};
+
+const PublicLoginRoute = ({ children }) => {
+  const { isAuthenticated, authLoading } = useAuth();
+  if (authLoading) return <FullPageAuthSpinner />;
+  return isAuthenticated ? <Navigate to="/" replace /> : children;
 };
 
 function App() {
@@ -20,7 +34,14 @@ function App() {
     <AuthProvider>
       <BrowserRouter basename={import.meta.env.PROD ? '/admin' : '/'}>
         <Routes>
-          <Route path="/login" element={<LoginPage />} />
+          <Route
+            path="/login"
+            element={
+              <PublicLoginRoute>
+                <LoginPage />
+              </PublicLoginRoute>
+            }
+          />
 
           <Route
             path="/"

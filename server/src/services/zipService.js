@@ -25,19 +25,86 @@ const findFilesRecursively = (dir, predicate) => {
   return results;
 };
 
-// Auto-Healer + Runtime Telemetry Guard injected into game HTML:
+// Auto-Healer + Runtime Telemetry Guard V3:
 // 1. Silent audio fallback on 404/missing audio
 // 2. Neutralizes ImpactJS / MarketJS audio preloader hangs
 // 3. Blocks hotlink redirects / unwanted popups
-// 4. Reports runtime errors & missing assets cleanly to /api/games/:slug/issues
+// 4. Blocks microphone/camera prompts + honors parent Mute toggle (postMessage)
+// 5. Reports runtime errors & missing assets cleanly to /api/games/:slug/issues
 const AUTO_HEALER_GUARD = `
-<!-- OG_GAMES_AUTO_HEALER_GUARD_V2 -->
+<!-- OG_GAMES_AUTO_HEALER_GUARD_V3 -->
 <script type="text/javascript">
 (function() {
   var reported = {};
+  var masterMuted = false;
+  var trackedMedia = [];
+  var activeGainNodes = [];
   var pathParts = window.location.pathname.split('/');
   var gIdx = pathParts.indexOf('games');
   var gameSlug = (gIdx !== -1 && pathParts[gIdx + 1]) ? pathParts[gIdx + 1] : '';
+
+  function applyMasterMute(muted) {
+    masterMuted = Boolean(muted);
+    try {
+      document.querySelectorAll('audio, video').forEach(function(el) {
+        el.muted = masterMuted;
+      });
+      trackedMedia.forEach(function(el) {
+        try { el.muted = masterMuted; } catch(e) {}
+      });
+      activeGainNodes.forEach(function(entry) {
+        try {
+          if (masterMuted) {
+            entry.prev = entry.node.gain.value;
+            entry.node.gain.value = 0;
+          } else if (typeof entry.prev === 'number') {
+            entry.node.gain.value = entry.prev;
+          }
+        } catch(e) {}
+      });
+    } catch (e) {}
+  }
+
+  window.addEventListener('message', function(ev) {
+    if (ev && ev.data && ev.data.type === 'toggle-sound') {
+      applyMasterMute(Boolean(ev.data.muted));
+    }
+  });
+  window.addEventListener('pagehide', function() { applyMasterMute(true); });
+
+  // Block intrusive microphone / camera requests inside games
+  try {
+    if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+      navigator.mediaDevices.getUserMedia = function() {
+        return Promise.reject(new DOMException('Microphone and camera are disabled', 'NotAllowedError'));
+      };
+    }
+    if (navigator.getUserMedia) {
+      navigator.getUserMedia = function(_, __, errCb) {
+        if (typeof errCb === 'function') errCb(new Error('Microphone disabled'));
+      };
+    }
+    if (navigator.webkitGetUserMedia) {
+      navigator.webkitGetUserMedia = function(_, __, errCb) {
+        if (typeof errCb === 'function') errCb(new Error('Microphone disabled'));
+      };
+    }
+  } catch (e) {}
+
+  try {
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (AC && AC.prototype && AC.prototype.createGain) {
+      var origCreateGain = AC.prototype.createGain;
+      AC.prototype.createGain = function() {
+        var gainNode = origCreateGain.apply(this, arguments);
+        activeGainNodes.push({ node: gainNode, prev: 1 });
+        if (masterMuted) {
+          try { gainNode.gain.value = 0; } catch(e) {}
+        }
+        return gainNode;
+      };
+    }
+  } catch (e) {}
 
   function sendTelemetry(payload) {
     if (!gameSlug) return;
@@ -61,6 +128,8 @@ const AUTO_HEALER_GUARD = `
   if (OrigAudio) {
     window.Audio = function(src) {
       var a = new OrigAudio();
+      trackedMedia.push(a);
+      if (masterMuted) a.muted = true;
       a.addEventListener('error', function() {
         try {
           sendTelemetry({
@@ -150,13 +219,14 @@ const AUTO_HEALER_GUARD = `
   });
 })();
 </script>
-<!-- /OG_GAMES_AUTO_HEALER_GUARD_V2 -->
+<!-- /OG_GAMES_AUTO_HEALER_GUARD_V3 -->
 `;
 
 const stripOldGuards = (content) => {
   return content
     .replace(/<!-- OG_GAMES_AUTO_HEALER_GUARD -->[\s\S]*?<\/script>\s*/gi, '')
-    .replace(/<!-- OG_GAMES_AUTO_HEALER_GUARD_V2 -->[\s\S]*?<!-- \/OG_GAMES_AUTO_HEALER_GUARD_V2 -->\s*/gi, '');
+    .replace(/<!-- OG_GAMES_AUTO_HEALER_GUARD_V2 -->[\s\S]*?<!-- \/OG_GAMES_AUTO_HEALER_GUARD_V2 -->\s*/gi, '')
+    .replace(/<!-- OG_GAMES_AUTO_HEALER_GUARD_V3 -->[\s\S]*?<!-- \/OG_GAMES_AUTO_HEALER_GUARD_V3 -->\s*/gi, '');
 };
 
 const autoHealGamePackage = (gameDir, injectGuard = true) => {

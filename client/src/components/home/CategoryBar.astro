@@ -87,6 +87,9 @@ const get3DIcon = (slug?: string, icon?: string, name?: string): string => {
             <span class="icon-3d-symbol">{icon3D}</span>
           </span>
           <span class="category-item-label">{cat.name}</span>
+          {cat.slug !== 'all' && Number(cat.games_count || 0) > 0 && (
+            <span class="category-count-pill">{cat.games_count}</span>
+          )}
         </a>
       );
     })}
@@ -178,6 +181,21 @@ const get3DIcon = (slug?: string, icon?: string, name?: string): string => {
     font-weight: 600;
     white-space: nowrap;
     letter-spacing: 0.2px;
+  }
+
+  .category-count-pill {
+    font-size: 0.7rem;
+    font-weight: 700;
+    color: #9da3b8;
+    background: rgba(255, 255, 255, 0.08);
+    padding: 2px 7px;
+    border-radius: 999px;
+    line-height: 1.2;
+  }
+
+  .category-item-card.active .category-count-pill {
+    color: #0e1017;
+    background: rgba(255, 255, 255, 0.9);
   }
 
   @media (max-width: 640px) {

@@ -31,6 +31,8 @@ if (searchParam.trim()) {
   gridTitle = `${categoryParam} Games`;
 } else if (sortParam === 'popular') {
   gridTitle = 'Trending Games';
+} else if (sortParam === 'likes') {
+  gridTitle = 'Most Liked Games';
 } else if (sortParam === 'new') {
   gridTitle = 'New Games';
 }
@@ -66,7 +68,7 @@ const structuredData = [
     {settings.show_category_bar !== 'false' && (
       <CategoryBar categories={categories} activeCategory={categoryParam} />
     )}
-    <GameGrid games={games} title={gridTitle} />
+    <GameGrid games={games} title={gridTitle} activeSort={sortParam} activeCategory={categoryParam} />
   </div>
 </Layout>
 

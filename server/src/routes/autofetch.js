@@ -6,6 +6,12 @@ import { processGameZip } from '../services/zipService.js';
 import { recordGameIssue } from '../services/issueService.js';
 import { runAutomatedVerification } from '../services/verifyService.js';
 import { matchCategoriesForGame, expandCategorySearchTerms } from '../services/categoryMatcher.js';
+import {
+  fetchOnlineGamesCategories,
+  syncOnlineGamesCategories,
+  enrichOnlineGamesItem,
+} from '../services/onlineGamesService.js';
+import { requireAdmin } from '../utils/authToken.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -53,6 +59,7 @@ const normalizeFeedItem = (raw, dbCategories) => {
   return {
     title,
     slug,
+    page_slug: raw.page_slug || slug,
     description,
     instructions,
     category: rawCategory || matched.matchedNames[0] || 'Arcade',
@@ -108,6 +115,23 @@ const extractMetaTag = (html, nameOrProp) => {
 };
 
 export default async function autofetchRoutes(fastify, options) {
+  fastify.addHook('preHandler', requireAdmin);
+
+  // 0. Sync primary OnlineGames.io categories cleanly into local SQLite
+  fastify.post('/autofetch/sync-onlinegames-categories', async () => {
+    const remoteCats = await fetchOnlineGamesCategories();
+    const synced = syncOnlineGamesCategories(db, remoteCats);
+    return {
+      success: true,
+      message: synced.created.length > 0
+        ? `Added ${synced.created.length} new OnlineGames.io categories (${synced.total} total categories).`
+        : `All ${remoteCats.length} OnlineGames.io categories are already synced (${synced.total} total).`,
+      created: synced.created,
+      total: synced.total,
+      categories: synced.categories,
+    };
+  });
+
   // 1. Multi-source Auto-Fetch Catalog Preview (GameMonetize, OnlineGames.io, GitHub JS13k, Custom JSON)
   fastify.post('/autofetch/preview', async (request, reply) => {
     const {
@@ -117,7 +141,7 @@ export default async function autofetchRoutes(fastify, options) {
       feedUrl = '',
       search = '',
     } = request.body || {};
-    const limit = Math.min(Math.max(Number(count) || 20, 1), 60);
+    const limit = Math.min(Math.max(Number(count) || 20, 1), 300);
 
     try {
       const dbCategories = db.prepare('SELECT * FROM categories ORDER BY name ASC').all();
@@ -371,33 +395,6 @@ export default async function autofetchRoutes(fastify, options) {
         sourceType = 'embed';
       }
 
-      const thumbnailPath = await downloadThumbnail(body.thumb);
-
-      // Resolve ALL matching categories cleanly (never leave mismatched duplicates!)
-      let categoryIds = [];
-      if (Array.isArray(body.category_ids) && body.category_ids.length > 0) {
-        categoryIds = body.category_ids.map(Number).filter(Boolean);
-      } else if (typeof body.category_ids === 'string' && body.category_ids.trim()) {
-        categoryIds = body.category_ids.split(',').map((id) => Number(id.trim())).filter(Boolean);
-      } else if (body.category_id) {
-        categoryIds = [Number(body.category_id)];
-      } else {
-        const matched = matchCategoriesForGame({
-          title,
-          description: body.description || '',
-          tags: body.tags || '',
-          category: body.category || '',
-        });
-        categoryIds = matched.matchedIds;
-      }
-
-      const primaryCategoryId = categoryIds.length > 0 ? categoryIds[0] : null;
-      const controls = body.controls
-        ? (typeof body.controls === 'string' ? body.controls : JSON.stringify(body.controls))
-        : body.instructions
-          ? JSON.stringify([{ keys: 'Controls', action: String(body.instructions).slice(0, 140) }])
-          : '[]';
-
       const sourceProvider =
         (body.source_provider || '').trim() ||
         (mode === 'zip_url'
@@ -407,6 +404,63 @@ export default async function autofetchRoutes(fastify, options) {
               : sourceUrl.includes('onlinegames') || sourceUrl.includes('wgplayground')
                 ? 'OnlineGames.io'
                 : 'External URL'));
+
+      let enriched = null;
+      if (sourceProvider === 'OnlineGames.io' && body.enrich !== false) {
+        enriched = await enrichOnlineGamesItem(db, {
+          ...body,
+          slug,
+          category_ids: [],
+        }, {
+          autoCreateCategories: body.auto_create_categories !== false,
+        });
+      }
+
+      const finalThumbUrl = enriched?.thumb || body.thumb;
+      const thumbnailPath = await downloadThumbnail(finalThumbUrl);
+
+      // Resolve ALL matching categories cleanly (merge user selections + enriched site categories)
+      let categoryIdSet = new Set();
+      if (Array.isArray(body.category_ids) && body.category_ids.length > 0) {
+        body.category_ids.map(Number).filter(Boolean).forEach((id) => categoryIdSet.add(id));
+      } else if (typeof body.category_ids === 'string' && body.category_ids.trim()) {
+        body.category_ids.split(',').map((id) => Number(id.trim())).filter(Boolean).forEach((id) => categoryIdSet.add(id));
+      } else if (body.category_id) {
+        categoryIdSet.add(Number(body.category_id));
+      }
+
+      if (enriched?.category_ids?.length) {
+        enriched.category_ids.forEach((id) => categoryIdSet.add(Number(id)));
+      }
+
+      if (categoryIdSet.size === 0) {
+        const matched = matchCategoriesForGame({
+          title,
+          description: enriched?.description || body.description || '',
+          tags: enriched?.tags || body.tags || '',
+          category: body.category || '',
+        });
+        matched.matchedIds.forEach((id) => categoryIdSet.add(id));
+      }
+
+      const categoryIds = [...categoryIdSet].filter(Boolean);
+      const primaryCategoryId = categoryIds.length > 0 ? categoryIds[0] : null;
+      const controls = enriched?.controls?.length > 0
+        ? JSON.stringify(enriched.controls)
+        : body.controls
+          ? (typeof body.controls === 'string' ? body.controls : JSON.stringify(body.controls))
+          : body.instructions
+            ? JSON.stringify([{ keys: 'Controls', action: String(body.instructions).slice(0, 140) }])
+            : '[]';
+
+      const finalDescription = enriched?.description || body.description || '';
+      const finalDeveloper = (enriched?.developer && enriched.developer !== 'Online Studio')
+        ? enriched.developer
+        : (body.developer && body.developer !== 'HTML5 Studio' ? body.developer : enriched?.developer || 'HTML5 Studio');
+      const finalReleaseDate = enriched?.release_date || new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+      const finalEngine = enriched?.game_engine || (mode === 'zip_url' ? 'HTML5 / ZIP' : 'HTML5 / WebGL');
+      const finalPlatforms = enriched?.platforms || 'Browser (Desktop, Mobile, Tablet)';
+      const finalTags = enriched?.tags || body.tags || '';
 
       const result = db.prepare(`
         INSERT INTO games (
@@ -418,13 +472,13 @@ export default async function autofetchRoutes(fastify, options) {
       `).run(
         title,
         slug,
-        body.description || '',
-        body.developer || 'HTML5 Studio',
-        new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' }),
-        mode === 'zip_url' ? 'HTML5 / ZIP' : 'HTML5 / WebGL',
-        'Browser (Desktop, Mobile, Tablet)',
+        finalDescription,
+        finalDeveloper,
+        finalReleaseDate,
+        finalEngine,
+        finalPlatforms,
         body.orientation || 'Landscape',
-        body.tags || '',
+        finalTags,
         controls,
         sourceType,
         sourceProvider,

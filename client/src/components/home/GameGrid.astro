@@ -7,9 +7,18 @@ import { Icon } from 'astro-icon/components';
 interface Props {
   games: Game[];
   title?: string;
+  activeSort?: string;
+  activeCategory?: string;
 }
 
-const { games = [], title = 'All Games' } = Astro.props;
+const { games = [], title = 'All Games', activeSort = '', activeCategory = 'all' } = Astro.props;
+const buildSortHref = (sortKey: string) => {
+  const params = new URLSearchParams();
+  if (activeCategory && activeCategory !== 'all') params.set('category', activeCategory);
+  if (sortKey) params.set('sort', sortKey);
+  const qs = params.toString();
+  return qs ? `/?${qs}` : '/';
+};
 ---
 
 <section id="games-grid" class="games-container">
@@ -20,7 +29,11 @@ const { games = [], title = 'All Games' } = Astro.props;
       <span class="grid-count">{games.length}</span>
     </div>
 
-    <span class="grid-subtitle">Explore and play your favourites</span>
+    <div class="sort-pills-bar" role="navigation" aria-label="Sort games">
+      <a href={buildSortHref('')} class={`sort-pill ${!activeSort || activeSort === 'new' ? 'active' : ''}`}>Newest First</a>
+      <a href={buildSortHref('popular')} class={`sort-pill ${activeSort === 'popular' ? 'active' : ''}`}>Most Played</a>
+      <a href={buildSortHref('likes')} class={`sort-pill ${activeSort === 'likes' ? 'active' : ''}`}>Most Liked</a>
+    </div>
   </div>
 
   {games.length === 0 ? (
@@ -44,6 +57,7 @@ const { games = [], title = 'All Games' } = Astro.props;
             category={displayCategories}
             thumbnail={game.thumbnail}
             gamePath={game.game_path}
+            createdAt={game.created_at}
           />
         );
       })}
@@ -100,6 +114,36 @@ const { games = [], title = 'All Games' } = Astro.props;
   .grid-subtitle {
     font-size: 0.78rem;
     color: #85899a;
+  }
+
+  .sort-pills-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .sort-pill {
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: #a4a9bc;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    border-radius: 999px;
+    padding: 5px 12px;
+    text-decoration: none;
+    transition: all 0.16s ease;
+  }
+
+  .sort-pill:hover {
+    color: #fff;
+    background: rgba(255, 255, 255, 0.12);
+  }
+
+  .sort-pill.active {
+    color: #fff;
+    background: rgba(128, 101, 255, 0.25);
+    border-color: rgba(128, 101, 255, 0.55);
   }
 
   .minimal-grid {

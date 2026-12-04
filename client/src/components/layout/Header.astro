@@ -4,9 +4,11 @@ import { Icon } from 'astro-icon/components';
 
 const { colors } = SITE_SETTING;
 const searchQuery = Astro.url.searchParams.get('q') || '';
+const apiBase = import.meta.env.DEV ? 'http://localhost:7000/api' : '/api';
+const assetOrigin = import.meta.env.DEV ? 'http://localhost:7000' : '';
 ---
 
-<header class="cg-header">
+<header class="cg-header" data-api-base={apiBase} data-asset-origin={assetOrigin}>
   <!-- Left: Sidebar Toggle + Logo -->
   <div class="header-left">
     <button
@@ -27,44 +29,97 @@ const searchQuery = Astro.url.searchParams.get('q') || '';
     </a>
   </div>
 
-  <!-- Center: Search -->
+  <!-- Center: Search + Live Auto-Suggestion Dropdown -->
   <div class="header-center">
-    <form class="search-pill" role="search" action="/" method="get">
-      <input
-        id="search-input"
-        name="q"
-        type="text"
-        value={searchQuery}
-        placeholder="Search games and categories"
-        autocomplete="off"
-        class="search-input"
-      />
-      <button type="submit" class="search-btn" aria-label="Search">
-        <Icon name="lucide:search" class="w-4 h-4" />
-      </button>
-    </form>
-  </div>
+    <div class="search-box-wrap">
+      <form class="search-pill" role="search" action="/" method="get" id="header-search-form">
+        <input
+          id="search-input"
+          name="q"
+          type="text"
+          value={searchQuery}
+          placeholder="Search games and categories..."
+          autocomplete="off"
+          class="search-input"
+          aria-autocomplete="list"
+          aria-controls="search-suggestions"
+        />
+        <button type="submit" class="search-btn" aria-label="Search">
+          <Icon name="lucide:search" class="w-4 h-4" />
+        </button>
+      </form>
 
-  <!-- Right: Saved Games -->
-  <div class="header-right">
-    <div class="dropdown-anchor">
-      <button id="btn-toggle-saved" class="circle-btn" title="Saved Games" aria-label="Saved Games" type="button">
-        <Icon name="lucide:bookmark" class="w-4 h-4 fill-current" />
-        <span id="saved-count-badge" class="count-badge hidden">0</span>
-      </button>
-
-      <div id="saved-dropdown" class="simple-popover hidden">
-        <div class="popover-head">
-          <span id="saved-popover-title">Saved Games (0)</span>
-          <button id="close-saved-btn" class="close-btn" type="button">&times;</button>
-        </div>
-        <div id="saved-games-list" class="saved-games-list">
-          <p class="saved-empty">No saved games yet. Click Save on any game page.</p>
-        </div>
-      </div>
+      <div id="search-suggestions" class="search-suggestions hidden" role="listbox"></div>
     </div>
   </div>
+
+  <!-- Right: Recently Played Modal Trigger + Saved Games Drawer Trigger -->
+  <div class="header-right">
+    <button
+      id="btn-open-recent"
+      class="circle-btn"
+      title="Recently Played"
+      aria-label="Recently Played Games"
+      type="button"
+    >
+      <Icon name="lucide:history" class="w-4 h-4" />
+      <span id="recent-count-badge" class="count-badge count-badge-secondary hidden">0</span>
+    </button>
+
+    <button
+      id="btn-toggle-saved"
+      class="circle-btn"
+      title="Saved Games Drawer"
+      aria-label="Saved Games"
+      type="button"
+    >
+      <Icon name="lucide:bookmark" class="w-4 h-4 fill-current" />
+      <span id="saved-count-badge" class="count-badge hidden">0</span>
+    </button>
+  </div>
 </header>
+
+<!-- Saved Games Slide-Over Drawer -->
+<div id="saved-drawer-backdrop" class="drawer-backdrop hidden"></div>
+<aside id="saved-drawer" class="saved-drawer" aria-label="Saved Games Drawer" aria-hidden="true">
+  <div class="drawer-head">
+    <div class="drawer-title-wrap">
+      <Icon name="lucide:bookmark" class="w-4 h-4 text-accent" />
+      <span id="saved-drawer-title">Saved Games (0)</span>
+    </div>
+    <button id="close-saved-drawer-btn" class="close-btn" type="button" aria-label="Close drawer">&times;</button>
+  </div>
+
+  <div class="drawer-quick-tabs">
+    <button type="button" id="drawer-open-recent-btn" class="drawer-switch-btn">
+      <Icon name="lucide:history" class="w-3.5 h-3.5" /> Open Recently Played Modal
+    </button>
+  </div>
+
+  <div id="saved-games-list" class="drawer-body-list">
+    <p class="saved-empty">No saved games yet. Click Save on any game page.</p>
+  </div>
+</aside>
+
+<!-- Recently Played Center Modal -->
+<div id="recent-modal-backdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="recent-modal-title">
+  <div class="recent-modal-card">
+    <div class="drawer-head">
+      <div class="drawer-title-wrap">
+        <Icon name="lucide:history" class="w-4 h-4 text-accent" />
+        <span id="recent-modal-title">Recently Played Games (0)</span>
+      </div>
+      <div class="modal-head-actions">
+        <button id="clear-recent-btn" class="clear-history-btn hidden" type="button">Clear All</button>
+        <button id="close-recent-modal-btn" class="close-btn" type="button" aria-label="Close modal">&times;</button>
+      </div>
+    </div>
+
+    <div id="recent-games-list" class="modal-body-list">
+      <p class="saved-empty">No recently played games yet. Launch any game to track your history!</p>
+    </div>
+  </div>
+</div>
 
 <style define:vars={{
   bgColor: colors.bg || '#13141E',
@@ -146,6 +201,11 @@ const searchQuery = Astro.url.searchParams.get('q') || '';
     max-width: 480px;
   }
 
+  .search-box-wrap {
+    position: relative;
+    width: 100%;
+  }
+
   .search-pill {
     width: 100%;
     height: 38px;
@@ -154,10 +214,12 @@ const searchQuery = Astro.url.searchParams.get('q') || '';
     display: flex;
     align-items: center;
     padding: 0 14px 0 16px;
+    border: 1px solid rgba(255, 255, 255, 0.05);
   }
 
   .search-pill:focus-within {
     background: #323544;
+    border-color: rgba(128, 101, 255, 0.5);
   }
 
   .search-input {
@@ -189,17 +251,116 @@ const searchQuery = Astro.url.searchParams.get('q') || '';
     color: #fff;
   }
 
+  /* Search Auto-Suggestions Dropdown */
+  .search-suggestions {
+    position: absolute;
+    top: calc(100% + 8px);
+    left: 0;
+    right: 0;
+    background: #1a1c28;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 14px;
+    padding: 8px;
+    z-index: 150;
+    box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
+    max-height: 410px;
+    overflow-y: auto;
+  }
+
+  .search-suggestions.hidden {
+    display: none;
+  }
+
+  :global(.suggest-section-label) {
+    font-size: 0.68rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    color: #8b90a5;
+    padding: 4px 8px 6px;
+  }
+
+  :global(.suggest-cats-row) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 0 6px 8px;
+  }
+
+  :global(.suggest-cat-chip) {
+    font-size: 0.74rem;
+    font-weight: 600;
+    color: #e4e6f0;
+    background: rgba(128, 101, 255, 0.16);
+    border: 1px solid rgba(128, 101, 255, 0.35);
+    border-radius: 999px;
+    padding: 4px 10px;
+    text-decoration: none;
+  }
+
+  :global(.suggest-cat-chip:hover) {
+    background: #684afc;
+    color: #fff;
+  }
+
+  :global(.suggest-game-row) {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 7px 8px;
+    border-radius: 10px;
+    text-decoration: none;
+    color: inherit;
+    transition: background 0.12s ease;
+  }
+
+  :global(.suggest-game-row:hover),
+  :global(.suggest-game-row.selected) {
+    background: #282b3b;
+  }
+
+  :global(.suggest-game-row img) {
+    width: 46px;
+    height: 32px;
+    border-radius: 6px;
+    object-fit: cover;
+    background: #11131b;
+    flex-shrink: 0;
+  }
+
+  :global(.suggest-game-meta) {
+    flex: 1;
+    min-width: 0;
+  }
+
+  :global(.suggest-game-title) {
+    font-size: 0.84rem;
+    font-weight: 600;
+    color: #fff;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  :global(.suggest-game-sub) {
+    font-size: 0.72rem;
+    color: #9da3b8;
+  }
+
+  :global(.suggest-empty) {
+    padding: 12px 10px;
+    font-size: 0.8rem;
+    color: #9CA3AF;
+    text-align: center;
+  }
+
   .header-right {
     display: flex;
     align-items: center;
     gap: 10px;
     flex-shrink: 0;
-    padding-right: 6px;
+    padding-right: 4px;
     box-sizing: border-box;
-  }
-
-  .dropdown-anchor {
-    position: relative;
   }
 
   .circle-btn {
@@ -239,59 +400,184 @@ const searchQuery = Astro.url.searchParams.get('q') || '';
     box-shadow: 0 0 0 2px rgba(19, 20, 30, 0.98);
   }
 
+  .count-badge-secondary {
+    background: #10b981;
+  }
+
   .count-badge.hidden {
     display: none;
   }
 
-  .simple-popover {
-    position: absolute;
-    top: calc(100% + 8px);
-    right: 0;
-    width: 280px;
-    background: #1C1E2B;
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    border-radius: 12px;
-    padding: 12px;
-    z-index: 100;
-    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
+  /* Slide-Over Saved Drawer */
+  .drawer-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(5, 6, 11, 0.65);
+    backdrop-filter: blur(4px);
+    z-index: 200;
   }
 
-  .simple-popover.hidden {
+  .drawer-backdrop.hidden {
     display: none;
   }
 
-  .popover-head {
+  .saved-drawer {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 360px;
+    max-width: 92vw;
+    background: #171925;
+    border-left: 1px solid rgba(255, 255, 255, 0.1);
+    box-shadow: -12px 0 36px rgba(0, 0, 0, 0.6);
+    z-index: 210;
+    display: flex;
+    flex-direction: column;
+    padding: 18px 16px;
+    box-sizing: border-box;
+    transform: translateX(100%);
+    transition: transform 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  .saved-drawer.open {
+    transform: translateX(0);
+  }
+
+  .drawer-head {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    font-size: 0.82rem;
+    font-size: 0.95rem;
     font-weight: 700;
     color: #fff;
-    padding-bottom: 8px;
-    margin-bottom: 8px;
+    padding-bottom: 12px;
     border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  }
+
+  .drawer-title-wrap {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .text-accent {
+    color: var(--accentColor, #D9FF66);
+  }
+
+  .drawer-quick-tabs {
+    padding: 10px 0;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  }
+
+  .drawer-switch-btn {
+    width: 100%;
+    padding: 8px 12px;
+    border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: rgba(255, 255, 255, 0.04);
+    color: #d6daea;
+    font-size: 0.78rem;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    cursor: pointer;
+    font-family: inherit;
+  }
+
+  .drawer-switch-btn:hover {
+    background: rgba(128, 101, 255, 0.2);
+    border-color: rgba(128, 101, 255, 0.45);
+    color: #fff;
+  }
+
+  .drawer-body-list {
+    flex: 1;
+    overflow-y: auto;
+    padding-top: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  /* Recently Played Center Modal */
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(5, 6, 11, 0.72);
+    backdrop-filter: blur(5px);
+    z-index: 220;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+  }
+
+  .modal-backdrop.hidden {
+    display: none;
+  }
+
+  .recent-modal-card {
+    width: 100%;
+    max-width: 540px;
+    max-height: 82vh;
+    background: #171925;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 16px;
+    padding: 18px 18px 16px;
+    box-shadow: 0 24px 50px rgba(0, 0, 0, 0.65);
+    display: flex;
+    flex-direction: column;
+  }
+
+  .modal-head-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .clear-history-btn {
+    background: rgba(239, 68, 68, 0.14);
+    border: 1px solid rgba(239, 68, 68, 0.35);
+    color: #fca5a5;
+    font-size: 0.72rem;
+    font-weight: 600;
+    padding: 4px 10px;
+    border-radius: 999px;
+    cursor: pointer;
+  }
+
+  .clear-history-btn.hidden {
+    display: none;
+  }
+
+  .modal-body-list {
+    overflow-y: auto;
+    padding-top: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
   }
 
   .close-btn {
     background: none;
     border: none;
     color: #9CA3AF;
-    font-size: 1.2rem;
+    font-size: 1.4rem;
     cursor: pointer;
     line-height: 1;
+    padding: 2px 6px;
   }
 
-  .saved-games-list {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    max-height: 260px;
-    overflow-y: auto;
+  .close-btn:hover {
+    color: #fff;
   }
 
   .saved-empty {
-    margin: 8px 0;
-    font-size: 0.78rem;
+    margin: 18px 0;
+    font-size: 0.82rem;
     color: #9CA3AF;
     text-align: center;
   }
@@ -300,20 +586,32 @@ const searchQuery = Astro.url.searchParams.get('q') || '';
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 6px;
-    border-radius: 8px;
-    text-decoration: none;
+    padding: 8px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.05);
   }
 
   :global(.saved-item:hover) {
-    background: #282A36;
+    background: #232637;
+  }
+
+  :global(.saved-item-link) {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex: 1;
+    min-width: 0;
+    text-decoration: none;
   }
 
   :global(.saved-item img) {
-    width: 40px;
-    height: 32px;
-    border-radius: 6px;
+    width: 52px;
+    height: 36px;
+    border-radius: 7px;
     object-fit: cover;
+    background: #10121a;
+    flex-shrink: 0;
   }
 
   :global(.saved-info) {
@@ -322,7 +620,7 @@ const searchQuery = Astro.url.searchParams.get('q') || '';
   }
 
   :global(.saved-title) {
-    font-size: 0.82rem;
+    font-size: 0.84rem;
     font-weight: 600;
     color: #fff;
     white-space: nowrap;
@@ -340,61 +638,129 @@ const searchQuery = Astro.url.searchParams.get('q') || '';
     font-weight: 700;
     background: var(--accentColor, #E3FFAE);
     color: #13141E;
-    padding: 3px 10px;
+    padding: 4px 11px;
     border-radius: 9999px;
+    flex-shrink: 0;
+  }
+
+  :global(.item-remove-btn) {
+    background: rgba(255, 255, 255, 0.06);
+    border: none;
+    color: #9ca3af;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.85rem;
+    flex-shrink: 0;
+  }
+
+  :global(.item-remove-btn:hover) {
+    background: rgba(239, 68, 68, 0.25);
+    color: #fff;
   }
 
   @media (max-width: 640px) {
     .header-center {
-      max-width: 180px;
+      max-width: 190px;
     }
   }
 </style>
 
 <script>
+  const headerEl = document.querySelector<HTMLElement>('.cg-header');
+  const apiBase = headerEl?.getAttribute('data-api-base') || '/api';
+  const assetOrigin = headerEl?.getAttribute('data-asset-origin') || '';
+
   const savedBtn = document.getElementById('btn-toggle-saved');
-  const closeSavedBtn = document.getElementById('close-saved-btn');
-  const savedDropdown = document.getElementById('saved-dropdown');
+  const savedDrawer = document.getElementById('saved-drawer');
+  const savedBackdrop = document.getElementById('saved-drawer-backdrop');
+  const closeSavedDrawerBtn = document.getElementById('close-saved-drawer-btn');
+  const drawerOpenRecentBtn = document.getElementById('drawer-open-recent-btn');
   const savedListEl = document.getElementById('saved-games-list');
-  const savedTitleEl = document.getElementById('saved-popover-title');
+  const savedTitleEl = document.getElementById('saved-drawer-title');
   const savedBadgeEl = document.getElementById('saved-count-badge');
+
+  const recentBtn = document.getElementById('btn-open-recent');
+  const recentBackdrop = document.getElementById('recent-modal-backdrop');
+  const closeRecentBtn = document.getElementById('close-recent-modal-btn');
+  const clearRecentBtn = document.getElementById('clear-recent-btn');
+  const recentListEl = document.getElementById('recent-games-list');
+  const recentTitleEl = document.getElementById('recent-modal-title');
+  const recentBadgeEl = document.getElementById('recent-count-badge');
+
   const sidebarToggleBtn = document.getElementById('sidebar-toggle-btn');
 
-  interface SavedGameEntry {
+  interface StoredGameEntry {
     slug: string;
     title: string;
     thumbnail?: string;
     category?: string;
+    playedAt?: number;
   }
 
-  const renderSavedGames = () => {
-    if (!savedListEl || !savedTitleEl || !savedBadgeEl) return;
-    let list: SavedGameEntry[] = [];
+  const formatPlayedAgo = (ts?: number) => {
+    if (!ts) return '';
+    const diffSec = Math.max(1, Math.floor((Date.now() - ts) / 1000));
+    if (diffSec < 60) return 'Played just now';
+    if (diffSec < 3600) return `Played ${Math.floor(diffSec / 60)}m ago`;
+    if (diffSec < 86400) return `Played ${Math.floor(diffSec / 3600)}h ago`;
+    return `Played ${Math.floor(diffSec / 86400)}d ago`;
+  };
+
+  const resolveThumb = (path?: string) => {
+    if (!path) return '';
+    if (path.startsWith('http://') || path.startsWith('https://')) return path;
+    const clean = path.startsWith('/') ? path : `/${path}`;
+    return `${assetOrigin}${clean}`;
+  };
+
+  const renderGameCollection = (
+    storageKey: string,
+    listEl: HTMLElement | null,
+    titleEl: HTMLElement | null,
+    badgeEl: HTMLElement | null,
+    labelPrefix: string,
+    emptyHtml: string,
+    eventToDispatch: string,
+    isRecent = false
+  ) => {
+    if (!listEl || !titleEl || !badgeEl) return;
+    let list: StoredGameEntry[] = [];
     try {
-      const parsed = JSON.parse(localStorage.getItem('og-saved-games') || '[]');
+      const parsed = JSON.parse(localStorage.getItem(storageKey) || '[]');
       if (Array.isArray(parsed)) list = parsed;
     } catch {
       list = [];
     }
 
-    savedTitleEl.textContent = `Saved Games (${list.length})`;
-    savedBadgeEl.textContent = String(list.length);
-    savedBadgeEl.classList.toggle('hidden', list.length === 0);
+    titleEl.textContent = `${labelPrefix} (${list.length})`;
+    badgeEl.textContent = String(list.length);
+    badgeEl.classList.toggle('hidden', list.length === 0);
+    if (isRecent && clearRecentBtn) {
+      clearRecentBtn.classList.toggle('hidden', list.length === 0);
+    }
 
     if (list.length === 0) {
-      savedListEl.innerHTML = '<p class="saved-empty">No saved games yet. Click Save on any game page.</p>';
+      listEl.innerHTML = emptyHtml;
       return;
     }
 
-    savedListEl.innerHTML = '';
+    listEl.innerHTML = '';
     list.forEach((item) => {
+      const row = document.createElement('div');
+      row.className = 'saved-item';
+
       const link = document.createElement('a');
       link.href = `/game/${encodeURIComponent(item.slug)}`;
-      link.className = 'saved-item';
+      link.className = 'saved-item-link';
 
       if (item.thumbnail) {
         const img = document.createElement('img');
-        img.src = item.thumbnail;
+        img.src = resolveThumb(item.thumbnail);
         img.alt = item.title;
         link.appendChild(img);
       }
@@ -406,7 +772,9 @@ const searchQuery = Astro.url.searchParams.get('q') || '';
       titleDiv.textContent = item.title;
       const subDiv = document.createElement('div');
       subDiv.className = 'saved-sub';
-      subDiv.textContent = item.category || 'Game';
+      subDiv.textContent = isRecent && item.playedAt
+        ? `${item.category || 'Game'} · ${formatPlayedAgo(item.playedAt)}`
+        : (item.category || 'Game');
       info.appendChild(titleDiv);
       info.appendChild(subDiv);
       link.appendChild(info);
@@ -416,29 +784,259 @@ const searchQuery = Astro.url.searchParams.get('q') || '';
       badge.textContent = 'Play';
       link.appendChild(badge);
 
-      savedListEl.appendChild(link);
+      const removeBtn = document.createElement('button');
+      removeBtn.type = 'button';
+      removeBtn.className = 'item-remove-btn';
+      removeBtn.title = 'Remove';
+      removeBtn.innerHTML = '&times;';
+      removeBtn.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        const filtered = list.filter((g) => g.slug !== item.slug);
+        localStorage.setItem(storageKey, JSON.stringify(filtered));
+        window.dispatchEvent(new CustomEvent(eventToDispatch));
+      });
+
+      row.appendChild(link);
+      row.appendChild(removeBtn);
+      listEl.appendChild(row);
     });
   };
 
+  const renderSavedGames = () =>
+    renderGameCollection(
+      'og-saved-games',
+      savedListEl,
+      savedTitleEl,
+      savedBadgeEl,
+      'Saved Games',
+      '<p class="saved-empty">No saved games yet. Click Save on any game page.</p>',
+      'saved-games-updated',
+      false
+    );
+
+  const renderRecentGames = () =>
+    renderGameCollection(
+      'og-recent-games',
+      recentListEl,
+      recentTitleEl,
+      recentBadgeEl,
+      'Recently Played Games',
+      '<p class="saved-empty">No recently played games yet. Launch any game to track your history!</p>',
+      'recent-games-updated',
+      true
+    );
+
+  const openSavedDrawer = () => {
+    renderSavedGames();
+    savedBackdrop?.classList.remove('hidden');
+    savedDrawer?.classList.add('open');
+    savedDrawer?.setAttribute('aria-hidden', 'false');
+  };
+
+  const closeSavedDrawer = () => {
+    savedBackdrop?.classList.add('hidden');
+    savedDrawer?.classList.remove('open');
+    savedDrawer?.setAttribute('aria-hidden', 'true');
+  };
+
+  const openRecentModal = () => {
+    closeSavedDrawer();
+    renderRecentGames();
+    recentBackdrop?.classList.remove('hidden');
+  };
+
+  const closeRecentModal = () => {
+    recentBackdrop?.classList.add('hidden');
+  };
+
   renderSavedGames();
+  renderRecentGames();
   window.addEventListener('saved-games-updated', renderSavedGames);
+  window.addEventListener('recent-games-updated', renderRecentGames);
+  window.addEventListener('open-recent-games', openRecentModal);
 
-  savedBtn?.addEventListener('click', (e) => {
-    e.stopPropagation();
-    savedDropdown?.classList.toggle('hidden');
+  savedBtn?.addEventListener('click', openSavedDrawer);
+  closeSavedDrawerBtn?.addEventListener('click', closeSavedDrawer);
+  savedBackdrop?.addEventListener('click', closeSavedDrawer);
+  drawerOpenRecentBtn?.addEventListener('click', openRecentModal);
+
+  recentBtn?.addEventListener('click', openRecentModal);
+  closeRecentBtn?.addEventListener('click', closeRecentModal);
+  recentBackdrop?.addEventListener('click', (e) => {
+    if (e.target === recentBackdrop) closeRecentModal();
   });
-
-  closeSavedBtn?.addEventListener('click', () => {
-    savedDropdown?.classList.add('hidden');
-  });
-
-  document.addEventListener('click', (e) => {
-    if (savedDropdown && !savedDropdown.contains(e.target as Node) && !savedBtn?.contains(e.target as Node)) {
-      savedDropdown.classList.add('hidden');
-    }
+  clearRecentBtn?.addEventListener('click', () => {
+    localStorage.removeItem('og-recent-games');
+    window.dispatchEvent(new CustomEvent('recent-games-updated'));
   });
 
   sidebarToggleBtn?.addEventListener('click', () => {
     window.dispatchEvent(new CustomEvent('toggle-sidebar'));
+  });
+
+  // Live Search Auto-Suggestions
+  const searchInput = document.getElementById('search-input') as HTMLInputElement | null;
+  const searchForm = document.getElementById('header-search-form') as HTMLFormElement | null;
+  const suggestBox = document.getElementById('search-suggestions');
+
+  interface SuggestCache {
+    loaded: boolean;
+    loading: boolean;
+    games: Array<{ title: string; slug: string; thumbnail?: string; category_names?: string; tags?: string }>;
+    categories: Array<{ name: string; slug: string; games_count?: number }>;
+  }
+
+  const cache: SuggestCache = { loaded: false, loading: false, games: [], categories: [] };
+  let activeIdx = -1;
+
+  const loadSuggestData = async () => {
+    if (cache.loaded || cache.loading) return;
+    cache.loading = true;
+    try {
+      const [gRes, cRes] = await Promise.all([
+        fetch(`${apiBase}/games?status=published`).then((r) => r.json()),
+        fetch(`${apiBase}/categories`).then((r) => r.json()),
+      ]);
+      cache.games = Array.isArray(gRes?.games) ? gRes.games : [];
+      cache.categories = Array.isArray(cRes?.categories) ? cRes.categories : [];
+      cache.loaded = true;
+    } catch {
+      // ignore transient network failure
+    } finally {
+      cache.loading = false;
+    }
+  };
+
+  const renderSuggestions = (query: string) => {
+    if (!suggestBox) return;
+    const q = query.trim().toLowerCase();
+    if (!q) {
+      suggestBox.classList.add('hidden');
+      activeIdx = -1;
+      return;
+    }
+
+    const matchedCats = cache.categories
+      .filter((c) => c.name.toLowerCase().includes(q) || c.slug.toLowerCase().includes(q))
+      .slice(0, 5);
+
+    const matchedGames = cache.games
+      .filter(
+        (g) =>
+          g.title.toLowerCase().includes(q) ||
+          (g.category_names || '').toLowerCase().includes(q) ||
+          (g.tags || '').toLowerCase().includes(q)
+      )
+      .slice(0, 7);
+
+    suggestBox.innerHTML = '';
+    activeIdx = -1;
+
+    if (matchedCats.length === 0 && matchedGames.length === 0) {
+      suggestBox.innerHTML = `<div class="suggest-empty">No instant matches for "${q.replace(/[<>"]/g, '')}". Press Enter to search all.</div>`;
+      suggestBox.classList.remove('hidden');
+      return;
+    }
+
+    if (matchedCats.length > 0) {
+      const lbl = document.createElement('div');
+      lbl.className = 'suggest-section-label';
+      lbl.textContent = 'Categories';
+      suggestBox.appendChild(lbl);
+
+      const catRow = document.createElement('div');
+      catRow.className = 'suggest-cats-row';
+      matchedCats.forEach((cat) => {
+        const a = document.createElement('a');
+        a.href = `/?category=${encodeURIComponent(cat.slug)}`;
+        a.className = 'suggest-cat-chip';
+        a.textContent = cat.games_count ? `${cat.name} (${cat.games_count})` : cat.name;
+        catRow.appendChild(a);
+      });
+      suggestBox.appendChild(catRow);
+    }
+
+    if (matchedGames.length > 0) {
+      const lbl = document.createElement('div');
+      lbl.className = 'suggest-section-label';
+      lbl.textContent = 'Games';
+      suggestBox.appendChild(lbl);
+
+      matchedGames.forEach((game) => {
+        const a = document.createElement('a');
+        a.href = `/game/${encodeURIComponent(game.slug)}`;
+        a.className = 'suggest-game-row';
+        a.setAttribute('role', 'option');
+
+        if (game.thumbnail) {
+          const img = document.createElement('img');
+          img.src = resolveThumb(game.thumbnail);
+          img.alt = game.title;
+          a.appendChild(img);
+        }
+
+        const meta = document.createElement('div');
+        meta.className = 'suggest-game-meta';
+        const titleEl = document.createElement('div');
+        titleEl.className = 'suggest-game-title';
+        titleEl.textContent = game.title;
+        const subEl = document.createElement('div');
+        subEl.className = 'suggest-game-sub';
+        subEl.textContent = game.category_names || 'Browser Game';
+        meta.appendChild(titleEl);
+        meta.appendChild(subEl);
+        a.appendChild(meta);
+
+        suggestBox.appendChild(a);
+      });
+    }
+
+    suggestBox.classList.remove('hidden');
+  };
+
+  searchInput?.addEventListener('focus', async () => {
+    await loadSuggestData();
+    if (searchInput.value.trim()) renderSuggestions(searchInput.value);
+  });
+
+  searchInput?.addEventListener('input', async () => {
+    await loadSuggestData();
+    renderSuggestions(searchInput.value);
+  });
+
+  searchInput?.addEventListener('keydown', (e) => {
+    if (!suggestBox || suggestBox.classList.contains('hidden')) return;
+    const items = Array.from(suggestBox.querySelectorAll<HTMLAnchorElement>('.suggest-game-row'));
+    if (items.length === 0) return;
+
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      activeIdx = (activeIdx + 1) % items.length;
+      items.forEach((el, idx) => el.classList.toggle('selected', idx === activeIdx));
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      activeIdx = (activeIdx - 1 + items.length) % items.length;
+      items.forEach((el, idx) => el.classList.toggle('selected', idx === activeIdx));
+    } else if (e.key === 'Enter' && activeIdx >= 0 && items[activeIdx]) {
+      e.preventDefault();
+      window.location.href = items[activeIdx].href;
+    } else if (e.key === 'Escape') {
+      suggestBox.classList.add('hidden');
+    }
+  });
+
+  document.addEventListener('click', (e) => {
+    if (suggestBox && !suggestBox.contains(e.target as Node) && !searchForm?.contains(e.target as Node)) {
+      suggestBox.classList.add('hidden');
+    }
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      closeSavedDrawer();
+      closeRecentModal();
+      suggestBox?.classList.add('hidden');
+    }
   });
 </script>

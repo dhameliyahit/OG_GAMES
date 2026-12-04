@@ -19,7 +19,7 @@ import {
   BsCheck2,
   BsArrowRepeat,
 } from 'react-icons/bs';
-import { getIssues, updateIssue, deleteIssue, healGame, getGames } from '../services/api';
+import { getIssues, updateIssue, deleteIssue, healGame, getGames, scanAllGamesHealth } from '../services/api';
 
 const IssuesPage = () => {
   const [issues, setIssues] = useState([]);
@@ -28,6 +28,7 @@ const IssuesPage = () => {
   const [statusFilter, setStatusFilter] = useState('all');
   const [gameFilter, setGameFilter] = useState('');
   const [loading, setLoading] = useState(true);
+  const [scanningAll, setScanningAll] = useState(false);
   const [busyIds, setBusyIds] = useState({});
   const [notice, setNotice] = useState(null);
 
@@ -91,6 +92,22 @@ const IssuesPage = () => {
     }
   };
 
+  const handleScanAll = async () => {
+    try {
+      setScanningAll(true);
+      const res = await scanAllGamesHealth();
+      setNotice({
+        variant: res.needs_fix > 0 ? 'warning' : 'success',
+        text: res.message,
+      });
+      await loadData({ silent: true });
+    } catch (err) {
+      setNotice({ variant: 'danger', text: err.response?.data?.message || err.message });
+    } finally {
+      setScanningAll(false);
+    }
+  };
+
   const handleDelete = async (id) => {
     try {
       setBusy(id, true);
@@ -119,9 +136,15 @@ const IssuesPage = () => {
             Early static audit diagnostics, runtime iframe errors, and applied Auto-Healer fixes stored in SQLite.
           </p>
         </div>
-        <Button variant="outline-primary" onClick={loadData} disabled={loading}>
-          <BsArrowRepeat className="me-1" /> Refresh
-        </Button>
+        <div className="d-flex gap-2">
+          <Button variant="primary" onClick={handleScanAll} disabled={scanningAll}>
+            <BsShieldCheck className="me-1" />
+            {scanningAll ? 'Sweeping All Games...' : 'Run Full Health Sweep'}
+          </Button>
+          <Button variant="outline-primary" onClick={() => loadData()} disabled={loading}>
+            <BsArrowRepeat className="me-1" /> Refresh
+          </Button>
+        </div>
       </div>
 
       {notice && (

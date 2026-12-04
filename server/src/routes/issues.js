@@ -1,9 +1,12 @@
 import db from '../db/database.js';
 import { recordGameIssue, recalculateGameHealth } from '../services/issueService.js';
+import { runAutomatedVerification } from '../services/verifyService.js';
+import { healAndAuditExistingGame } from '../services/zipService.js';
+import { requireAdmin } from '../utils/authToken.js';
 
 export default async function issueRoutes(fastify, options) {
   // GET all tracked game issues with summary stats (optional ?game_id=, ?status=)
-  fastify.get('/issues', async (request) => {
+  fastify.get('/issues', { preHandler: requireAdmin }, async (request) => {
     const { game_id, status } = request.query || {};
     const where = [];
     const params = [];
@@ -82,7 +85,7 @@ export default async function issueRoutes(fastify, options) {
   });
 
   // PATCH update issue status (mark resolved / reopen) or custom solution note
-  fastify.patch('/issues/:id', async (request, reply) => {
+  fastify.patch('/issues/:id', { preHandler: requireAdmin }, async (request, reply) => {
     const { id } = request.params;
     const existing = db.prepare('SELECT * FROM game_issues WHERE id = ?').get(id);
     if (!existing) {
@@ -104,8 +107,36 @@ export default async function issueRoutes(fastify, options) {
     return { success: true, status: nextStatus, game_health_status: gameHealth };
   });
 
+  // POST full health & verification sweep across ALL games
+  fastify.post('/issues/scan-all', { preHandler: requireAdmin }, async () => {
+    const allGames = db.prepare('SELECT id, slug, title, source_type FROM games ORDER BY id ASC').all();
+    let healthy = 0;
+    let healed = 0;
+    let needsFix = 0;
+
+    for (const g of allGames) {
+      if (g.source_type !== 'embed') {
+        healAndAuditExistingGame(g.slug);
+      }
+      await runAutomatedVerification(g.id);
+      const health = recalculateGameHealth(g.id);
+      if (health === 'needs_fix') needsFix += 1;
+      else if (health === 'healed') healed += 1;
+      else healthy += 1;
+    }
+
+    return {
+      success: true,
+      message: `Full health sweep completed across ${allGames.length} games (${healthy} healthy, ${healed} healed, ${needsFix} need fix).`,
+      scanned: allGames.length,
+      healthy,
+      healed,
+      needs_fix: needsFix,
+    };
+  });
+
   // DELETE issue record
-  fastify.delete('/issues/:id', async (request, reply) => {
+  fastify.delete('/issues/:id', { preHandler: requireAdmin }, async (request, reply) => {
     const { id } = request.params;
     const existing = db.prepare('SELECT game_id FROM game_issues WHERE id = ?').get(id);
     if (!existing) {

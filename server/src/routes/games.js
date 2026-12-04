@@ -6,6 +6,7 @@ import { processGameZip, healAndAuditExistingGame } from '../services/zipService
 import { recordGameIssue, clearAuditIssuesForGame, recalculateGameHealth } from '../services/issueService.js';
 import { runAutomatedVerification } from '../services/verifyService.js';
 import { matchCategoriesForGame } from '../services/categoryMatcher.js';
+import { isAdminRequest, requireAdmin } from '../utils/authToken.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -74,6 +75,14 @@ export default async function gameRoutes(fastify, options) {
   // GET all games (supports ?status=, ?category=, ?q=, ?sort=)
   fastify.get('/games', async (request, reply) => {
     const { status, category, q, sort } = request.query || {};
+    const adminAuth = isAdminRequest(request);
+    if (status !== 'published' && !adminAuth) {
+      return reply.code(401).send({
+        success: false,
+        message: 'Admin authentication required to view non-published games.',
+      });
+    }
+
     let query = GAME_SELECT;
     const whereClauses = [];
     const params = [];
@@ -94,9 +103,11 @@ export default async function gameRoutes(fastify, options) {
     }
 
     if (sort === 'popular') {
-      query += ' ORDER BY g.plays_count DESC, g.likes_count DESC, g.created_at DESC';
+      query += ' ORDER BY g.plays_count DESC, g.likes_count DESC, g.id DESC';
+    } else if (sort === 'likes') {
+      query += ' ORDER BY g.likes_count DESC, g.plays_count DESC, g.id DESC';
     } else {
-      query += ' ORDER BY g.is_featured DESC, g.created_at DESC';
+      query += ' ORDER BY g.created_at DESC, g.id DESC';
     }
 
     let games = db.prepare(query).all(...params);
@@ -111,6 +122,10 @@ export default async function gameRoutes(fastify, options) {
       });
     }
 
+    if (!adminAuth) {
+      games = games.map(({ source_provider, ...publicFields }) => publicFields);
+    }
+
     return { success: true, games };
   });
 
@@ -118,20 +133,25 @@ export default async function gameRoutes(fastify, options) {
   fastify.get('/games/:identifier', async (request, reply) => {
     const { identifier } = request.params;
     const isNum = /^\d+$/.test(identifier);
+    const adminAuth = isAdminRequest(request);
     const query = `
       ${GAME_SELECT}
       WHERE ${isNum ? 'g.id = ?' : 'g.slug = ?'}
     `;
 
     const game = db.prepare(query).get(identifier);
-    if (!game) {
+    if (!game || (game.status !== 'published' && !adminAuth)) {
       return reply.code(404).send({ success: false, message: 'Game not found.' });
+    }
+    if (!adminAuth) {
+      const { source_provider, ...publicGame } = game;
+      return { success: true, game: publicGame };
     }
     return { success: true, game };
   });
 
   // POST upload game ZIP and full metadata
-  fastify.post('/games/upload', async (request, reply) => {
+  fastify.post('/games/upload', { preHandler: requireAdmin }, async (request, reply) => {
     const parts = request.parts();
     const fields = {};
     let zipBuffer = null;
@@ -317,7 +337,7 @@ export default async function gameRoutes(fastify, options) {
   });
 
   // PUT update existing game details & metadata (supports multipart with optional new thumbnail or JSON)
-  fastify.put('/games/:id', async (request, reply) => {
+  fastify.put('/games/:id', { preHandler: requireAdmin }, async (request, reply) => {
     const { id } = request.params;
     const existing = db.prepare('SELECT * FROM games WHERE id = ?').get(id);
     if (!existing) {
@@ -452,7 +472,7 @@ export default async function gameRoutes(fastify, options) {
   });
 
   // POST 1-Click Re-Scan, Entry Fix & Auto-Heal on an existing game
-  fastify.post('/games/:id/heal', async (request, reply) => {
+  fastify.post('/games/:id/heal', { preHandler: requireAdmin }, async (request, reply) => {
     const { id } = request.params;
     const game = db.prepare('SELECT * FROM games WHERE id = ?').get(id);
     if (!game) {
@@ -502,7 +522,7 @@ export default async function gameRoutes(fastify, options) {
   });
 
   // POST run Automated Pre-Test Verification Pipeline on a game
-  fastify.post('/games/:id/verify', async (request, reply) => {
+  fastify.post('/games/:id/verify', { preHandler: requireAdmin }, async (request, reply) => {
     const { id } = request.params;
     try {
       const verification = await runAutomatedVerification(id);
@@ -519,7 +539,7 @@ export default async function gameRoutes(fastify, options) {
   });
 
   // PATCH update game status (draft -> testing -> published -> archived)
-  fastify.patch('/games/:id/status', async (request, reply) => {
+  fastify.patch('/games/:id/status', { preHandler: requireAdmin }, async (request, reply) => {
     const { id } = request.params;
     const { status } = request.body || {};
 
@@ -606,7 +626,7 @@ export default async function gameRoutes(fastify, options) {
   });
 
   // DELETE a game (removes from database AND deletes game folder + thumbnail on disk)
-  fastify.delete('/games/:id', async (request, reply) => {
+  fastify.delete('/games/:id', { preHandler: requireAdmin }, async (request, reply) => {
     const { id } = request.params;
     const game = db.prepare('SELECT * FROM games WHERE id = ?').get(id);
 

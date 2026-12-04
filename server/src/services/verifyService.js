@@ -7,6 +7,7 @@ import { recordGameIssue, recalculateGameHealth } from './issueService.js';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const gamesTargetDir = path.resolve(__dirname, '../../../client/public/games');
+const uploadsTargetDir = path.resolve(__dirname, '../../uploads');
 
 const calcDirSizeKb = (dir) => {
   if (!fs.existsSync(dir)) return 0;
@@ -145,6 +146,22 @@ export const runAutomatedVerification = async (gameId) => {
     } else {
       checks.push({ name: 'Storage Efficiency', passed: true, detail: `${sizeKb < 1024 ? `${sizeKb} KB` : `${sizeMb} MB`} (Lightweight)` });
     }
+  }
+
+  // Thumbnail availability check
+  if (game.thumbnail && game.thumbnail.startsWith('/uploads/')) {
+    const thumbFile = path.join(uploadsTargetDir, game.thumbnail.replace('/uploads/', ''));
+    if (!fs.existsSync(thumbFile)) {
+      hasWarning = true;
+      checks.push({ name: 'Cover Thumbnail', passed: false, detail: `Missing file: ${game.thumbnail}` });
+    } else {
+      checks.push({ name: 'Cover Thumbnail', passed: true, detail: 'Local thumbnail ready' });
+    }
+  } else if (game.thumbnail && /^https?:\/\//i.test(game.thumbnail)) {
+    checks.push({ name: 'Cover Thumbnail', passed: true, detail: 'Remote thumbnail URL set' });
+  } else {
+    hasWarning = true;
+    checks.push({ name: 'Cover Thumbnail', passed: false, detail: 'No cover thumbnail set' });
   }
 
   // Also check any open static/runtime issues
