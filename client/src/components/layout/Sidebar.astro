@@ -71,12 +71,15 @@ const getCatIcon = (slug: string) => {
         <hr class="nav-sep" />
         <div class="nav-group">
           {categories.map((cat) => {
-            const isActive = currentCat.toLowerCase() === cat.slug.toLowerCase();
+            const catPath = `/category/${encodeURIComponent(cat.slug)}`;
+            const isActive =
+              currentCat.toLowerCase() === cat.slug.toLowerCase() ||
+              currentPath.toLowerCase() === catPath.toLowerCase();
             return (
               <a
-                href={`/?category=${cat.slug}`}
+                href={catPath}
                 class={`nav-row ${isActive ? 'active' : ''}`}
-                title={cat.name}
+                title={/games$/i.test(cat.name) ? cat.name : `${cat.name} Games`}
               >
                 <span class="nav-icon">
                   <Icon name={getCatIcon(cat.slug)} class="w-[18px] h-[18px]" />

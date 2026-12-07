@@ -6,6 +6,7 @@ import { processGameZip } from '../services/zipService.js';
 import { recordGameIssue } from '../services/issueService.js';
 import { runAutomatedVerification } from '../services/verifyService.js';
 import { matchCategoriesForGame, expandCategorySearchTerms } from '../services/categoryMatcher.js';
+import { generateSeoGameDraft, countWords } from '../services/seoContentService.js';
 import {
   fetchOnlineGamesCategories,
   syncOnlineGamesCategories,
@@ -210,15 +211,33 @@ export default async function autofetchRoutes(fastify, options) {
         return reply.code(400).send({ success: false, message: 'Unsupported feed provider.' });
       }
 
-      const existingSlugs = new Set(db.prepare('SELECT slug FROM games').all().map((g) => g.slug));
+      const existingRows = db.prepare('SELECT slug, title, source_url, game_path FROM games').all();
+      const existingSlugs = new Set(existingRows.map((g) => g.slug.toLowerCase()));
+      const existingTitles = new Set(existingRows.map((g) => g.title.trim().toLowerCase()));
+      const existingUrls = new Set(
+        existingRows
+          .flatMap((g) => [g.source_url, g.game_path])
+          .filter((u) => /^https?:\/\//i.test(String(u || '')))
+          .map((u) => String(u).trim().toLowerCase().replace(/\/+$/, ''))
+      );
 
       let items = rawList
         .map((r) => normalizeFeedItem(r, dbCategories))
         .filter(Boolean)
-        .map((item) => ({
-          ...item,
-          already_imported: existingSlugs.has(item.slug),
-        }));
+        .map((item) => {
+          const normTitle = item.title.trim().toLowerCase();
+          const normUrl = (item.url || '').trim().toLowerCase().replace(/\/+$/, '');
+          const normZip = (item.zip_url || '').trim().toLowerCase().replace(/\/+$/, '');
+          const isDup =
+            existingSlugs.has(item.slug.toLowerCase()) ||
+            existingTitles.has(normTitle) ||
+            (normUrl && existingUrls.has(normUrl)) ||
+            (normZip && existingUrls.has(normZip));
+          return {
+            ...item,
+            already_imported: isDup,
+          };
+        });
 
       if (category && category !== 'all') {
         items = items.filter((item) => {
@@ -326,6 +345,9 @@ export default async function autofetchRoutes(fastify, options) {
         // fallback to Extracted URL
       }
 
+      const adWrapperDetected =
+        /universal\.wgplayer\.com|pagead2\.googlesyndication\.com|doubleclick\.net|gamemonetize\.com\/sdk/i.test(html);
+
       return {
         success: true,
         extracted: {
@@ -337,6 +359,7 @@ export default async function autofetchRoutes(fastify, options) {
           developer,
           source_provider: extractedProvider,
           iframe_blocked: iframeBlocked,
+          ad_wrapper_detected: adWrapperDetected,
           matched_category_ids: matched.matchedIds,
           matched_category_names: matched.matchedNames,
         },
@@ -356,7 +379,27 @@ export default async function autofetchRoutes(fastify, options) {
       return reply.code(400).send({ success: false, message: 'Game title is required.' });
     }
 
-    const slug = ensureUniqueSlug(toCleanSlug(body.slug || title));
+    const baseSlug = toCleanSlug(body.slug || title);
+    const normCheckUrl = String(body.url || body.zipUrl || body.zip_url || '').trim().replace(/\/+$/, '');
+    const dupRow = db
+      .prepare(
+        `SELECT id, title FROM games
+         WHERE LOWER(slug) = LOWER(?)
+            OR LOWER(TRIM(title)) = LOWER(TRIM(?))
+            OR (? != '' AND (LOWER(TRIM(source_url)) = LOWER(?) OR LOWER(TRIM(game_path)) = LOWER(?)))
+         LIMIT 1`
+      )
+      .get(baseSlug, title, normCheckUrl, normCheckUrl, normCheckUrl);
+
+    if (dupRow && !body.allow_duplicate) {
+      return reply.code(409).send({
+        success: false,
+        duplicate: true,
+        message: `Skipped duplicate: "${dupRow.title}" is already in your catalog (ID #${dupRow.id}).`,
+      });
+    }
+
+    const slug = ensureUniqueSlug(baseSlug);
 
     try {
       let gamePath = '';
@@ -453,14 +496,37 @@ export default async function autofetchRoutes(fastify, options) {
             ? JSON.stringify([{ keys: 'Controls', action: String(body.instructions).slice(0, 140) }])
             : '[]';
 
-      const finalDescription = enriched?.description || body.description || '';
+      let finalDescription = enriched?.description || body.description || '';
       const finalDeveloper = (enriched?.developer && enriched.developer !== 'Online Studio')
         ? enriched.developer
         : (body.developer && body.developer !== 'HTML5 Studio' ? body.developer : enriched?.developer || 'HTML5 Studio');
       const finalReleaseDate = enriched?.release_date || new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
       const finalEngine = enriched?.game_engine || (mode === 'zip_url' ? 'HTML5 / ZIP' : 'HTML5 / WebGL');
       const finalPlatforms = enriched?.platforms || 'Browser (Desktop, Mobile, Tablet)';
-      const finalTags = enriched?.tags || body.tags || '';
+      let finalTags = enriched?.tags || body.tags || '';
+      let finalControls = controls;
+      let cleanTitle = title;
+
+      if (body.auto_seo !== false && countWords(finalDescription) < 145) {
+        const seoDraft = generateSeoGameDraft({
+          title,
+          description: finalDescription,
+          tags: finalTags,
+          categoryIds,
+          developer: finalDeveloper,
+          game_engine: finalEngine,
+          platforms: finalPlatforms,
+          controls: finalControls,
+        });
+        cleanTitle = seoDraft.suggestedTitle || title;
+        finalDescription = seoDraft.suggestedDescription;
+        if (!finalTags || finalTags.split(',').length < 5) {
+          finalTags = seoDraft.suggestedTags;
+        }
+        if ((!finalControls || finalControls === '[]') && seoDraft.suggestedControls?.length) {
+          finalControls = JSON.stringify(seoDraft.suggestedControls);
+        }
+      }
 
       const result = db.prepare(`
         INSERT INTO games (
@@ -470,7 +536,7 @@ export default async function autofetchRoutes(fastify, options) {
         )
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'testing', ?)
       `).run(
-        title,
+        cleanTitle,
         slug,
         finalDescription,
         finalDeveloper,
@@ -479,7 +545,7 @@ export default async function autofetchRoutes(fastify, options) {
         finalPlatforms,
         body.orientation || 'Landscape',
         finalTags,
-        controls,
+        finalControls,
         sourceType,
         sourceProvider,
         sourceUrl,

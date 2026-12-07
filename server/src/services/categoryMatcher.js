@@ -17,6 +17,7 @@ const SYNONYM_FAMILIES = {
   kids: ['kids', 'coloring', 'dressup', 'dress', 'educational', 'cute', 'animal', 'pets'],
   trc: ['trc', 'truck', 'track', 'racing', 'race', 'car', 'cars', 'driving', 'offroad', 'drift'],
   truck: ['truck', 'trc', 'racing', 'driving', 'car', 'offroad', 'monster', 'cargo'],
+  bus: ['bus', 'coach', 'transit', 'driving', 'simulator', 'parking', 'traffic', 'city', 'driver'],
   fps: ['fps', 'shooter', 'shooting', 'gun', 'sniper', 'combat'],
   td: ['td', 'tower', 'defense', 'strategy'],
   '2p': ['2p', '2-player', 'multiplayer', 'coop', 'pvp', 'friends'],

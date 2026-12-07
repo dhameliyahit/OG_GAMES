@@ -21,10 +21,58 @@ const getAuthSecret = () => {
   return row?.value || generated;
 };
 
-export const getAdminCredentials = () => ({
-  email: (process.env.ADMIN_EMAIL || 'admin@gmail.com').trim(),
-  password: process.env.ADMIN_PASSWORD || '123456',
-});
+const hashPassword = (password, salt = crypto.randomBytes(16).toString('hex')) => {
+  const derived = crypto.scryptSync(String(password), salt, 64).toString('hex');
+  return `${salt}:${derived}`;
+};
+
+const verifyHashedPassword = (password, storedHash) => {
+  const [salt, keyHex] = String(storedHash || '').split(':');
+  if (!salt || !keyHex) return false;
+  const derived = crypto.scryptSync(String(password), salt, 64);
+  const keyBuf = Buffer.from(keyHex, 'hex');
+  return derived.length === keyBuf.length && crypto.timingSafeEqual(derived, keyBuf);
+};
+
+export const getAdminEmail = () => {
+  const dbEmail = db.prepare("SELECT value FROM site_settings WHERE key = '_admin_email'").get();
+  if (dbEmail?.value && dbEmail.value.trim()) {
+    return dbEmail.value.trim();
+  }
+  return (process.env.ADMIN_EMAIL || 'admin@gmail.com').trim();
+};
+
+export const verifyAdminCredentials = (email, password) => {
+  const expectedEmail = getAdminEmail().toLowerCase();
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  if (cleanEmail !== expectedEmail) return false;
+
+  const dbHash = db.prepare("SELECT value FROM site_settings WHERE key = '_admin_password_hash'").get();
+  if (dbHash?.value) {
+    return verifyHashedPassword(password, dbHash.value);
+  }
+
+  const fallbackPass = process.env.ADMIN_PASSWORD || '123456';
+  return String(password) === fallbackPass;
+};
+
+export const updateAdminCredentials = (newEmail, newPassword) => {
+  const upsert = db.prepare(`
+    INSERT INTO site_settings (key, value, updated_at)
+    VALUES (?, ?, CURRENT_TIMESTAMP)
+    ON CONFLICT(key) DO UPDATE SET
+      value = excluded.value,
+      updated_at = CURRENT_TIMESTAMP
+  `);
+
+  if (newEmail && newEmail.trim()) {
+    upsert.run('_admin_email', newEmail.trim());
+  }
+  if (newPassword && String(newPassword).length >= 6) {
+    upsert.run('_admin_password_hash', hashPassword(newPassword));
+  }
+  return getAdminEmail();
+};
 
 export const signAdminToken = (userPayload) => {
   const payload = {

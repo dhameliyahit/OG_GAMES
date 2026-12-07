@@ -1,0 +1,218 @@
+---
+import Layout from '../layouts/Layout.astro';
+import { fetchSiteSettings } from '../services/gameService';
+
+const settings = await fetchSiteSettings();
+const siteName = settings.site_name || 'OG Gamz';
+const siteUrl = (settings.site_url || 'https://oggamz.com').replace(/\/+$/, '');
+const contactEmail = settings.contact_email || 'support@oggamz.com';
+const apiBase = import.meta.env.DEV ? 'http://localhost:7000/api' : '/api';
+const canonicalUrl = `${siteUrl}/contact`;
+---
+
+<Layout
+  title={`Contact Us - ${siteName}`}
+  description={`Contact ${siteName} (${siteUrl}) for player support, developer game submissions, bug reports, or copyright inquiries.`}
+  canonicalUrl={canonicalUrl}
+>
+  <article class="contact-page-card" data-api-base={apiBase}>
+    <nav class="policy-crumb" aria-label="Breadcrumb">
+      <a href="/">Home</a> <span>&gt;</span> <span>Contact Us</span>
+    </nav>
+
+    <h1>Contact {siteName}</h1>
+    <p class="contact-sub">
+      Have a game bug to report, want to submit your HTML5 game, or need copyright/privacy assistance? Send
+      us a message below or email <a href={`mailto:${contactEmail}`}>{contactEmail}</a> directly.
+    </p>
+
+    <div id="contact-feedback" class="feedback-banner hidden" role="status"></div>
+
+    <form id="contact-form" class="contact-form">
+      <div class="form-row-2">
+        <div class="field-group">
+          <label for="contact-name">Your Name</label>
+          <input id="contact-name" name="name" type="text" placeholder="Enter your name" required minlength="2" />
+        </div>
+        <div class="field-group">
+          <label for="contact-email">Email Address</label>
+          <input id="contact-email" name="email" type="email" placeholder="you@example.com" required />
+        </div>
+      </div>
+
+      <div class="field-group">
+        <label for="contact-subject">Topic</label>
+        <select id="contact-subject" name="subject">
+          <option value="General Inquiry">General Support / Feedback</option>
+          <option value="Game Bug Report">Report a Broken Game</option>
+          <option value="Game Submission">Submit Your HTML5 Game</option>
+          <option value="DMCA / Copyright">Copyright / DMCA Request</option>
+          <option value="Business & Advertising">Business / Partnerships</option>
+        </select>
+      </div>
+
+      <div class="field-group">
+        <label for="contact-message">Message</label>
+        <textarea id="contact-message" name="message" rows="5" placeholder="Include game title or details..." required minlength="10"></textarea>
+      </div>
+
+      <button type="submit" id="contact-submit-btn" class="submit-btn">Send Message</button>
+    </form>
+  </article>
+</Layout>
+
+<style>
+  .contact-page-card {
+    max-width: 760px;
+    margin: 12px auto 48px;
+    background: #141622;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 16px;
+    padding: 32px 30px;
+    color: #cbd2e6;
+  }
+  .policy-crumb { font-size: 0.8rem; color: #8b92a8; margin-bottom: 14px; display: flex; gap: 8px; }
+  .policy-crumb a { color: #a99aff; text-decoration: none; }
+  h1 { color: #fff; font-size: 1.9rem; margin: 0 0 8px; }
+  .contact-sub { color: #9da3b8; margin: 0 0 22px; line-height: 1.6; }
+  .contact-sub a { color: #a99aff; }
+
+  .contact-form {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .form-row-2 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+
+  .field-group {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .field-group label {
+    font-size: 0.84rem;
+    font-weight: 600;
+    color: #e4e7f2;
+  }
+
+  .field-group input,
+  .field-group select,
+  .field-group textarea {
+    width: 100%;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: #1c1f2f;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    color: #fff;
+    font-family: inherit;
+    font-size: 0.9rem;
+    outline: none;
+  }
+
+  .field-group input:focus,
+  .field-group select:focus,
+  .field-group textarea:focus {
+    border-color: #8065ff;
+  }
+
+  .submit-btn {
+    align-self: flex-start;
+    padding: 11px 24px;
+    border-radius: 999px;
+    border: none;
+    background: #684afc;
+    color: #fff;
+    font-weight: 700;
+    font-size: 0.9rem;
+    cursor: pointer;
+    font-family: inherit;
+  }
+
+  .submit-btn:hover {
+    background: #573be6;
+  }
+
+  .submit-btn:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+
+  .feedback-banner {
+    padding: 12px 14px;
+    border-radius: 10px;
+    margin-bottom: 16px;
+    font-size: 0.86rem;
+    font-weight: 600;
+  }
+
+  .feedback-banner.success {
+    background: rgba(16, 185, 129, 0.16);
+    border: 1px solid rgba(16, 185, 129, 0.45);
+    color: #6ee7b7;
+  }
+
+  .feedback-banner.error {
+    background: rgba(239, 68, 68, 0.16);
+    border: 1px solid rgba(239, 68, 68, 0.45);
+    color: #fca5a5;
+  }
+
+  .hidden { display: none; }
+
+  @media (max-width: 640px) {
+    .contact-page-card { padding: 22px 18px; }
+    .form-row-2 { grid-template-columns: 1fr; }
+  }
+</style>
+
+<script>
+  const card = document.querySelector<HTMLElement>('.contact-page-card');
+  const form = document.getElementById('contact-form') as HTMLFormElement | null;
+  const feedback = document.getElementById('contact-feedback');
+  const submitBtn = document.getElementById('contact-submit-btn') as HTMLButtonElement | null;
+  const apiBase = card?.getAttribute('data-api-base') || '/api';
+
+  form?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!form || !feedback || !submitBtn) return;
+
+    const formData = new FormData(form);
+    const payload = {
+      name: String(formData.get('name') || '').trim(),
+      email: String(formData.get('email') || '').trim(),
+      subject: String(formData.get('subject') || 'General Inquiry'),
+      message: String(formData.get('message') || '').trim(),
+    };
+
+    submitBtn.disabled = true;
+    submitBtn.textContent = 'Sending...';
+    feedback.className = 'feedback-banner hidden';
+
+    try {
+      const res = await fetch(`${apiBase}/contact`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.message || 'Could not submit inquiry.');
+      }
+      feedback.textContent = data.message;
+      feedback.className = 'feedback-banner success';
+      form.reset();
+    } catch (err) {
+      feedback.textContent = (err as Error).message;
+      feedback.className = 'feedback-banner error';
+    } finally {
+      submitBtn.disabled = false;
+      submitBtn.textContent = 'Send Message';
+    }
+  });
+</script>

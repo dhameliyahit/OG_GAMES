@@ -12,11 +12,36 @@ import settingsRoutes from './routes/settings.js';
 import issueRoutes from './routes/issues.js';
 import autofetchRoutes from './routes/autofetch.js';
 import authRoutes from './routes/auth.js';
+import contactRoutes from './routes/contact.js';
+import { getCachedSettings } from './routes/settings.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const fastify = Fastify({ logger: true });
+
+function applySecurityHeaders(req, setHeader) {
+  setHeader('X-Content-Type-Options', 'nosniff');
+  setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  setHeader('X-Frame-Options', 'SAMEORIGIN');
+  setHeader('Permissions-Policy', 'microphone=(), camera=(), geolocation=()');
+
+  const proto = req.headers['x-forwarded-proto'] || req.protocol;
+  if (proto === 'https') {
+    setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  }
+
+  const url = req.raw?.url || req.url || '';
+  if (url.startsWith('/admin') || url.startsWith('/api')) {
+    setHeader('X-Robots-Tag', 'noindex, nofollow');
+  }
+}
+
+// Security headers across portal, API, and noindex protection on /admin + /api
+fastify.addHook('onSend', async (request, reply, payload) => {
+  applySecurityHeaders(request, (k, v) => reply.header(k, v));
+  return payload;
+});
 
 // 1. Enable CORS for local dev ports (Admin 5173, Client 4321)
 await fastify.register(cors, {
@@ -64,10 +89,32 @@ await fastify.register(gameRoutes, { prefix: '/api' });
 await fastify.register(settingsRoutes, { prefix: '/api' });
 await fastify.register(issueRoutes, { prefix: '/api' });
 await fastify.register(autofetchRoutes, { prefix: '/api' });
+await fastify.register(contactRoutes, { prefix: '/api' });
+
+// Dynamic AdSense /ads.txt endpoint backed by RAM-cached settings
+fastify.get('/ads.txt', async (request, reply) => {
+  const settings = getCachedSettings();
+  const customTxt = (settings.custom_ads_txt || '').trim();
+  if (customTxt) {
+    return reply.type('text/plain; charset=utf-8').send(`${customTxt}\n`);
+  }
+
+  const rawClient = (settings.adsense_client_id || '').trim();
+  const pubId = rawClient.replace(/^ca-/i, '');
+  if (/^pub-\d{10,}$/i.test(pubId)) {
+    return reply
+      .type('text/plain; charset=utf-8')
+      .send(`google.com, ${pubId}, DIRECT, f08c47fec0942fa0\n`);
+  }
+
+  return reply
+    .type('text/plain; charset=utf-8')
+    .send('# Configure AdSense Publisher ID (ca-pub-...) in OG Gamz Admin Settings to auto-publish google.com Authorized Digital Sellers.\n');
+});
 
 // Health check endpoint
 fastify.get('/api/health', async () => {
-  return { status: 'ok', server: 'OG Games Fastify API' };
+  return { status: 'ok', server: 'OG Gamz Fastify API' };
 });
 
 // Paths to built frontends
@@ -123,6 +170,7 @@ fastify.setNotFoundHandler((req, reply) => {
 
   // Dynamic Astro SSR for all client portal pages (/, /game/:slug, /sitemap.xml, etc.)
   if (astroSsrHandler) {
+    applySecurityHeaders(req, (k, v) => reply.raw.setHeader(k, v));
     reply.hijack();
     astroSsrHandler(req.raw, reply.raw, (err) => {
       if (err) {
@@ -148,7 +196,7 @@ const start = async () => {
   try {
     const port = process.env.PORT || 7000;
     await fastify.listen({ port: Number(port), host: '0.0.0.0' });
-    console.log(`🚀 Unified Full-Stack OG Games Server running on http://localhost:${port}`);
+    console.log(`🚀 Unified Full-Stack OG Gamz Server running on http://localhost:${port}`);
     console.log(`   - Client Games Portal: http://localhost:${port}/`);
     console.log(`   - Admin Management Panel: http://localhost:${port}/admin/`);
     console.log(`   - REST API: http://localhost:${port}/api/`);

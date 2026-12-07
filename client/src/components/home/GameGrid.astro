@@ -9,15 +9,14 @@ interface Props {
   title?: string;
   activeSort?: string;
   activeCategory?: string;
+  basePath?: string;
 }
 
-const { games = [], title = 'All Games', activeSort = '', activeCategory = 'all' } = Astro.props;
+const { games = [], title = 'All Games', activeSort = '', activeCategory = 'all', basePath = '' } = Astro.props;
 const buildSortHref = (sortKey: string) => {
-  const params = new URLSearchParams();
-  if (activeCategory && activeCategory !== 'all') params.set('category', activeCategory);
-  if (sortKey) params.set('sort', sortKey);
-  const qs = params.toString();
-  return qs ? `/?${qs}` : '/';
+  const targetBase = basePath || (activeCategory && activeCategory !== 'all' ? `/category/${encodeURIComponent(activeCategory)}` : '/');
+  if (!sortKey) return targetBase;
+  return `${targetBase}?sort=${encodeURIComponent(sortKey)}`;
 };
 ---
 

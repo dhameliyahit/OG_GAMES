@@ -34,9 +34,15 @@ const resolvedOgImage = ogImage
   ? (ogImage.startsWith('http') ? ogImage : `${baseUrl}${ogImage.startsWith('/') ? '' : '/'}${ogImage}`)
   : `${baseUrl}/favicon.svg`;
 
-const gaId = settings.ga_measurement_id?.trim() || '';
+const gaId = (settings.ga_measurement_id || '').trim();
+const isValidGaTag = /^(G|GT)-[A-Z0-9]+$/i.test(gaId);
+const isValidGtm = /^GTM-[A-Z0-9]+$/i.test(gaId);
+const clarityId = (settings.clarity_project_id || '').trim();
+const isValidClarity = /^[a-z0-9]{6,24}$/i.test(clarityId);
 const adsenseEnabled = settings.adsense_enabled === 'true';
 const adsenseClientId = settings.adsense_client_id?.trim() || '';
+const adsenseMetaEnabled = settings.adsense_verification_meta !== 'false';
+const isValidAdsensePub = /^ca-pub-\d{10,}$/i.test(adsenseClientId);
 ---
 
 <!doctype html>
@@ -82,19 +88,40 @@ const adsenseClientId = settings.adsense_client_id?.trim() || '';
       />
     )}
 
-    <!-- Google Analytics 4 (configured dynamically via Admin Settings) -->
-    {gaId && (
+    <!-- Google Analytics 4 / GTM + Microsoft Clarity (Zero DB overhead, configured via Admin Settings) -->
+    {isValidGaTag && (
       <>
         <script is:inline async src={`https://www.googletagmanager.com/gtag/js?id=${gaId}`}></script>
         <script
           is:inline
-          set:html={`window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','${gaId}');`}
+          set:html={`window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','${gaId}',{anonymize_ip:true});`}
         />
       </>
     )}
+    {isValidGtm && (
+      <>
+        <script
+          is:inline
+          set:html={`(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','${gaId}');function gtag(){window.dataLayer.push(arguments);}`}
+        />
+      </>
+    )}
+    {isValidClarity && (
+      <script
+        is:inline
+        set:html={`(function(c,l,a,r,i,t,y){c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);})(window,document,"clarity","script","${clarityId}");`}
+      />
+    )}
+    <script
+      is:inline
+      set:html={`window.ogTrack=function(name,params){params=params||{};try{if(typeof window.gtag==='function'){window.gtag('event',name,params);}}catch(e){}try{if(typeof window.clarity==='function'){if(name==='game_play'&&params.game_slug)window.clarity('set','game',params.game_slug);if(name==='search'&&params.search_term)window.clarity('set','search',params.search_term);}}catch(e){}};`}
+    />
 
-    <!-- Google AdSense (configured dynamically via Admin Settings) -->
-    {adsenseEnabled && adsenseClientId && (
+    <!-- Google AdSense Ownership Meta & Single Global Script (No Duplicate Scripts) -->
+    {isValidAdsensePub && adsenseMetaEnabled && (
+      <meta name="google-adsense-account" content={adsenseClientId} />
+    )}
+    {adsenseEnabled && isValidAdsensePub && (
       <script
         is:inline
         async
@@ -214,9 +241,100 @@ const adsenseClientId = settings.adsense_client_id?.trim() || '';
           padding: 16px 14px;
         }
       }
+
+      .site-footer {
+        margin-top: 40px;
+        padding: 26px 0 10px;
+        border-top: 1px solid rgba(255, 255, 255, 0.08);
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: center;
+        gap: 14px;
+        color: #8b92a8;
+        font-size: 0.8rem;
+      }
+
+      .footer-brand {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+
+      .footer-brand strong {
+        color: #fff;
+        font-size: 0.9rem;
+      }
+
+      .footer-links {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 16px;
+      }
+
+      .footer-links a {
+        color: #b4bad0;
+        text-decoration: none;
+        font-weight: 500;
+      }
+
+      .footer-links a:hover {
+        color: #fff;
+        text-decoration: underline;
+      }
+
+      .cookie-consent-bar {
+        position: fixed;
+        bottom: 16px;
+        right: 16px;
+        max-width: 390px;
+        background: rgba(20, 22, 34, 0.96);
+        border: 1px solid rgba(128, 101, 255, 0.35);
+        border-radius: 14px;
+        padding: 12px 14px;
+        z-index: 190;
+        box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55);
+        backdrop-filter: blur(10px);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        font-size: 0.76rem;
+        color: #cbd2e6;
+      }
+
+      .cookie-consent-bar.hidden {
+        display: none;
+      }
+
+      .cookie-consent-bar a {
+        color: #a99aff;
+      }
+
+      .cookie-accept-btn {
+        background: #684afc;
+        color: #fff;
+        border: none;
+        border-radius: 999px;
+        padding: 6px 14px;
+        font-size: 0.76rem;
+        font-weight: 700;
+        cursor: pointer;
+        flex-shrink: 0;
+      }
     </style>
   </head>
   <body>
+    {isValidGtm && (
+      <noscript>
+        <iframe
+          src={`https://www.googletagmanager.com/ns.html?id=${gaId}`}
+          height="0"
+          width="0"
+          style="display:none;visibility:hidden"
+        ></iframe>
+      </noscript>
+    )}
     <div class="app-layout">
       <div class="ambient-glow-1"></div>
       <div class="ambient-glow-2"></div>
@@ -228,8 +346,48 @@ const adsenseClientId = settings.adsense_client_id?.trim() || '';
 
         <main class="app-main">
           <slot />
+
+          <footer class="site-footer" aria-label="Site Footer">
+            <div class="footer-brand">
+              <strong>{siteName}</strong>
+              <span>&copy; {new Date().getFullYear()} {siteName} ({baseUrl.replace(/^https?:\/\//, '')}). Play curated HTML5 browser games free online.</span>
+            </div>
+            <nav class="footer-links" aria-label="Legal and Info">
+              <a href="/">Home</a>
+              <a href="/about">About Us</a>
+              <a href="/contact">Contact Us</a>
+              <a href="/privacy-policy">Privacy Policy</a>
+              <a href="/terms">Terms of Service</a>
+              <a href="/dmca">DMCA</a>
+              <a href="/sitemap.xml">Sitemap</a>
+            </nav>
+          </footer>
         </main>
       </div>
     </div>
+
+    <div id="cookie-consent-bar" class="cookie-consent-bar hidden" role="region" aria-label="Cookie notice">
+      <span>
+        We use cookies &amp; local storage for saved games, analytics, and ads. See our <a href="/privacy-policy">Privacy Policy</a>.
+      </span>
+      <button id="cookie-accept-btn" class="cookie-accept-btn" type="button">Got it</button>
+    </div>
+
+    <script is:inline>
+      (function () {
+        var bar = document.getElementById('cookie-consent-bar');
+        var btn = document.getElementById('cookie-accept-btn');
+        if (!bar || !btn) return;
+        try {
+          if (!localStorage.getItem('og-cookie-consent')) {
+            bar.classList.remove('hidden');
+          }
+          btn.addEventListener('click', function () {
+            localStorage.setItem('og-cookie-consent', '1');
+            bar.classList.add('hidden');
+          });
+        } catch (e) {}
+      })();
+    </script>
   </body>
 </html>

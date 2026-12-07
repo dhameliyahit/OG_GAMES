@@ -1,0 +1,167 @@
+---
+import Layout from '../layouts/Layout.astro';
+import { fetchSiteSettings } from '../services/gameService';
+
+const settings = await fetchSiteSettings();
+const siteName = settings.site_name || 'OG Gamz';
+const siteUrl = (settings.site_url || 'https://oggamz.com').replace(/\/+$/, '');
+const contactEmail = settings.contact_email || 'support@oggamz.com';
+const canonicalUrl = `${siteUrl}/privacy-policy`;
+---
+
+<Layout
+  title={`Privacy Policy - ${siteName}`}
+  description={`Privacy Policy for ${siteName} (${siteUrl}). Learn how cookies, Google Analytics, Google AdSense advertising, and browser storage are handled.`}
+  canonicalUrl={canonicalUrl}
+>
+  <article class="policy-page-card">
+    <nav class="policy-crumb" aria-label="Breadcrumb">
+      <a href="/">Home</a> <span>&gt;</span> <span>Privacy Policy</span>
+    </nav>
+
+    <h1>Privacy Policy</h1>
+    <p class="policy-updated">Effective Date: December 2026 &middot; Website: <strong>{siteUrl}</strong></p>
+
+    <p>
+      Welcome to <strong>{siteName}</strong> ("we", "our", or "us"). Your privacy is important to us.
+      This Privacy Policy explains what information is collected when you visit <strong>{siteUrl}</strong>,
+      how it is used, and the choices you have regarding cookies and analytics.
+    </p>
+
+    <h2>1. Information We Collect</h2>
+    <ul>
+      <li>
+        <strong>Browser Storage (Local Preferences):</strong> We use your browser's local storage
+        solely to remember your saved/bookmarked games, recently played game history, like/dislike
+        reactions, and cookie consent preference. You can clear this data anytime from your browser settings.
+      </li>
+      <li>
+        <strong>Contact Form Information:</strong> When you voluntarily submit an inquiry through our
+        <a href="/contact">Contact Us</a> page, we collect your name, email address, subject, and message
+        so we can respond to your support or copyright request.
+      </li>
+      <li>
+        <strong>Log &amp; Usage Telemetry:</strong> Standard server metrics such as browser type, screen
+        resolution, referrer URL, approximate region, and anonymous game play counts help us keep games
+        running reliably and measure website performance.
+      </li>
+    </ul>
+
+    <h2>2. Google AdSense &amp; Advertising Cookies</h2>
+    <p>
+      We partner with third-party advertising networks, including <strong>Google AdSense</strong>, to
+      support free access to browser games on {siteName}.
+    </p>
+    <ul>
+      <li>
+        Third-party vendors, including Google, use cookies (such as the DoubleClick / DART cookie) to serve
+        ads based on a user's prior visits to this website or other websites on the internet.
+      </li>
+      <li>
+        Google's use of advertising cookies enables it and its partners to serve personalized ads based on
+        your browsing activity.
+      </li>
+      <li>
+        Users may opt out of personalized advertising at any time by visiting
+        <a href="https://adssettings.google.com" target="_blank" rel="noopener noreferrer">Google Ads Settings</a>
+        or by visiting
+        <a href="https://www.aboutads.info/choices/" target="_blank" rel="noopener noreferrer">aboutads.info</a>.
+      </li>
+    </ul>
+
+    <h2>3. Google Analytics 4</h2>
+    <p>
+      {siteName} uses Google Analytics 4 (GA4) to understand aggregate traffic trends, popular game
+      categories, and site performance. Analytics data is aggregated and used strictly to improve gameplay
+      stability and content discovery. You can opt out using the
+      <a href="https://tools.google.com/dlpage/gaoptout" target="_blank" rel="noopener noreferrer">Google Analytics Opt-out Browser Add-on</a>.
+    </p>
+
+    <h2>4. Third-Party Embedded Games &amp; Links</h2>
+    <p>
+      Some games playable on {siteName} are served via licensed HTML5 packages or developer-provided embeds.
+      We do not permit embedded games to access your microphone or camera (explicitly blocked via browser
+      <code>Permissions-Policy</code> and iframe restrictions). External sites linked from third-party content
+      follow their own privacy practices.
+    </p>
+
+    <h2>5. GDPR, CCPA &amp; Children's Privacy</h2>
+    <p>
+      Depending on your jurisdiction (including EEA/UK under GDPR and California under CCPA), you have the
+      right to request access to, correction of, or deletion of personal contact records we hold. {siteName}
+      does not knowingly collect personal identifiable information from children under 13. Parents or
+      guardians may contact us for immediate removal if such information was submitted.
+    </p>
+
+    <h2>6. Contact Regarding Privacy</h2>
+    <p>
+      If you have questions about this Privacy Policy, please email
+      <a href={`mailto:${contactEmail}`}>{contactEmail}</a> or use our <a href="/contact">Contact Form</a>.
+    </p>
+  </article>
+</Layout>
+
+<style>
+  .policy-page-card {
+    max-width: 880px;
+    margin: 12px auto 48px;
+    background: #141622;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 16px;
+    padding: 32px 30px;
+    color: #cbd2e6;
+    line-height: 1.72;
+  }
+
+  .policy-crumb {
+    font-size: 0.8rem;
+    color: #8b92a8;
+    margin-bottom: 14px;
+    display: flex;
+    gap: 8px;
+  }
+
+  .policy-crumb a {
+    color: #a99aff;
+    text-decoration: none;
+  }
+
+  h1 {
+    color: #fff;
+    font-size: 1.9rem;
+    margin: 0 0 6px;
+  }
+
+  .policy-updated {
+    font-size: 0.82rem;
+    color: #8b92a8;
+    margin: 0 0 22px;
+    padding-bottom: 14px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  }
+
+  h2 {
+    color: #fff;
+    font-size: 1.18rem;
+    margin: 26px 0 10px;
+  }
+
+  ul {
+    padding-left: 20px;
+    margin: 10px 0;
+  }
+
+  li {
+    margin-bottom: 8px;
+  }
+
+  a {
+    color: #a99aff;
+  }
+
+  @media (max-width: 640px) {
+    .policy-page-card {
+      padding: 22px 18px;
+    }
+  }
+</style>

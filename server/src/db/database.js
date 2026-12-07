@@ -88,7 +88,19 @@ db.exec(`
     value TEXT DEFAULT '',
     updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
   );
+
+  CREATE TABLE IF NOT EXISTS contact_messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    email TEXT NOT NULL,
+    subject TEXT DEFAULT 'General Inquiry',
+    message TEXT NOT NULL,
+    status TEXT DEFAULT 'unread',
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+  );
 `);
+
+db.exec('DROP TABLE IF EXISTS analytics_events;');
 
 // Safe forward migrations for games table
 const existingCols = new Set(
@@ -153,15 +165,19 @@ if (count === 0) {
 
 // Seed default site settings if missing
 const defaultSettings = {
-  site_name: 'OG Games',
-  tagline: 'Play Free Online Web Games',
-  site_url: 'https://oggames.duckdns.org',
-  meta_title: 'OG Games - Free Online Browser Games',
-  meta_description: 'Play instant HTML5 & WebGL browser games for free on desktop and mobile. No downloads required.',
+  site_name: 'OG Gamz',
+  tagline: 'Play Free Online Browser Games',
+  site_url: 'https://oggamz.com',
+  contact_email: 'support@oggamz.com',
+  meta_title: 'OG Gamz - Free Online Browser Games',
+  meta_description: 'Play curated instant HTML5 & WebGL browser games for free on desktop and mobile at OG Gamz (oggamz.com). No downloads or installs required.',
   ga_measurement_id: '',
+  clarity_project_id: '',
   adsense_client_id: '',
   adsense_slot_id: '',
   adsense_enabled: 'false',
+  adsense_verification_meta: 'true',
+  custom_ads_txt: '',
   show_category_bar: 'true',
   show_play_next: 'true',
   auto_healer_enabled: 'true',
@@ -171,5 +187,10 @@ const insertSetting = db.prepare('INSERT OR IGNORE INTO site_settings (key, valu
 for (const [k, v] of Object.entries(defaultSettings)) {
   insertSetting.run(k, v);
 }
+
+// Safely upgrade legacy placeholder defaults to oggamz.com if admin has not customized them
+db.prepare("UPDATE site_settings SET value = 'OG Gamz' WHERE key = 'site_name' AND value = 'OG Games'").run();
+db.prepare("UPDATE site_settings SET value = 'https://oggamz.com' WHERE key = 'site_url' AND value = 'https://oggames.duckdns.org'").run();
+db.prepare("UPDATE site_settings SET value = 'OG Gamz - Free Online Browser Games' WHERE key = 'meta_title' AND value = 'OG Games - Free Online Browser Games'").run();
 
 export default db;

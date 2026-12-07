@@ -1,0 +1,122 @@
+---
+import Layout from '../layouts/Layout.astro';
+import { fetchSiteSettings, fetchPublishedGames, fetchCategories } from '../services/gameService';
+
+const [settings, games, categories] = await Promise.all([
+  fetchSiteSettings(),
+  fetchPublishedGames(),
+  fetchCategories(),
+]);
+
+const siteName = settings.site_name || 'OG Gamz';
+const siteUrl = (settings.site_url || 'https://oggamz.com').replace(/\/+$/, '');
+const contactEmail = settings.contact_email || 'support@oggamz.com';
+const canonicalUrl = `${siteUrl}/about`;
+---
+
+<Layout
+  title={`About Us - ${siteName}`}
+  description={`Learn about ${siteName} (${siteUrl}) — how we test, verify, and curate instant HTML5 & WebGL browser games for desktop and mobile players.`}
+  canonicalUrl={canonicalUrl}
+>
+  <article class="policy-page-card">
+    <nav class="policy-crumb" aria-label="Breadcrumb">
+      <a href="/">Home</a> <span>&gt;</span> <span>About Us</span>
+    </nav>
+
+    <h1>About {siteName}</h1>
+    <p class="policy-updated">Instant Browser Gaming Portal &middot; <strong>{siteUrl}</strong></p>
+
+    <p>
+      <strong>{siteName}</strong> is an independent instant-play browser gaming platform built to make great
+      HTML5, Canvas, and WebGL games accessible directly in any modern browser — with zero downloads, zero
+      plugin clutter, and fast load times on desktop, tablet, and mobile devices.
+    </p>
+
+    <div class="about-stats-row">
+      <div class="stat-pill">
+        <strong>{games.length}</strong>
+        <span>Verified Live Games</span>
+      </div>
+      <div class="stat-pill">
+        <strong>{categories.length}</strong>
+        <span>Curated Genres</span>
+      </div>
+      <div class="stat-pill">
+        <strong>100% Free</strong>
+        <span>No Downloads Required</span>
+      </div>
+    </div>
+
+    <h2>How Every Game Is Tested &amp; Curated</h2>
+    <p>
+      Unlike automated link aggregators, every title published on {siteName} goes through a staging and
+      verification workflow before appearing publicly:
+    </p>
+    <ul>
+      <li><strong>Automated Compatibility Audit:</strong> Entry points, frame security, missing assets, and loading scripts are checked before review.</li>
+      <li><strong>Controls &amp; Gameplay Documentation:</strong> Every game page pairs the playable stage with developer credits, controls mappings, engine metadata, and gameplay guides.</li>
+      <li><strong>Privacy &amp; Device Safety:</strong> Microphone and camera permissions are blocked inside game containers, and intrusive popups are filtered out.</li>
+    </ul>
+
+    <h2>For Indie Game Developers</h2>
+    <p>
+      Are you an HTML5 or WebGL developer who wants to feature your game on {siteName}? Reach out via our
+      <a href="/contact">Contact page</a> or email <a href={`mailto:${contactEmail}`}>{contactEmail}</a> with your
+      game title, playable build or embed link, and studio name.
+    </p>
+  </article>
+</Layout>
+
+<style>
+  .policy-page-card {
+    max-width: 880px;
+    margin: 12px auto 48px;
+    background: #141622;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 16px;
+    padding: 32px 30px;
+    color: #cbd2e6;
+    line-height: 1.72;
+  }
+  .policy-crumb { font-size: 0.8rem; color: #8b92a8; margin-bottom: 14px; display: flex; gap: 8px; }
+  .policy-crumb a { color: #a99aff; text-decoration: none; }
+  h1 { color: #fff; font-size: 1.9rem; margin: 0 0 6px; }
+  .policy-updated { font-size: 0.82rem; color: #8b92a8; margin: 0 0 22px; padding-bottom: 14px; border-bottom: 1px solid rgba(255,255,255,0.07); }
+  h2 { color: #fff; font-size: 1.18rem; margin: 26px 0 10px; }
+  ul { padding-left: 20px; }
+  li { margin-bottom: 8px; }
+  a { color: #a99aff; }
+
+  .about-stats-row {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+    margin: 22px 0;
+  }
+
+  .stat-pill {
+    background: rgba(128, 101, 255, 0.1);
+    border: 1px solid rgba(128, 101, 255, 0.28);
+    border-radius: 12px;
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .stat-pill strong {
+    color: #fff;
+    font-size: 1.25rem;
+  }
+
+  .stat-pill span {
+    color: #9da3b8;
+    font-size: 0.8rem;
+  }
+
+  @media (max-width: 640px) {
+    .policy-page-card { padding: 22px 18px; }
+    .about-stats-row { grid-template-columns: 1fr; }
+  }
+</style>

@@ -79,9 +79,9 @@ const get3DIcon = (slug?: string, icon?: string, name?: string): string => {
 
       return (
         <a
-          href={cat.slug === 'all' ? '/' : `/?category=${cat.slug}`}
+          href={cat.slug === 'all' ? '/' : `/category/${encodeURIComponent(cat.slug)}`}
           class={`category-item-card ${isSelected ? 'active' : ''}`}
-          title={`Browse ${cat.name}`}
+          title={`Browse ${/games$/i.test(cat.name) ? cat.name : `${cat.name} Games`}`}
         >
           <span class="icon-3d-wrap" aria-hidden="true">
             <span class="icon-3d-symbol">{icon3D}</span>

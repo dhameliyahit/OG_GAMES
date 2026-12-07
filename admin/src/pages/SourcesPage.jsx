@@ -257,10 +257,20 @@ const SourcesPage = () => {
         iframe_blocked: d.iframe_blocked,
         category_ids: d.matched_category_ids || [],
       });
-      if (d.iframe_blocked) {
+      if (d.iframe_blocked && d.ad_wrapper_detected) {
+        setFeedMessage({
+          variant: 'warning',
+          text: 'Warning: This page blocks iframes AND injects external ad-network scripts (wgplayer/ads). Use clean embed URLs or ZIPs to protect AdSense compliance.',
+        });
+      } else if (d.iframe_blocked) {
         setFeedMessage({
           variant: 'warning',
           text: 'Notice: This site sends X-Frame-Options/CSP headers that may block iframe play. You may prefer downloading its ZIP package instead.',
+        });
+      } else if (d.ad_wrapper_detected) {
+        setFeedMessage({
+          variant: 'warning',
+          text: 'Ad-Wrapper Notice: This URL contains third-party ad network scripts. To prevent duplicate/conflicting ads on OG Gamz, prefer direct game ZIPs or clean game embeds.',
         });
       }
     } catch (err) {

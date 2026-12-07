@@ -3,11 +3,17 @@ import { fetchSiteSettings } from '../services/gameService';
 
 export const GET: APIRoute = async ({ url }) => {
   const settings = await fetchSiteSettings();
-  const baseUrl = settings.site_url?.replace(/\/+$/, '') || url.origin;
+  const baseUrl = (settings.site_url || url.origin).replace(/\/+$/, '');
 
   const content = `User-agent: *
 Allow: /
 Allow: /game/
+Allow: /about
+Allow: /contact
+Allow: /privacy-policy
+Allow: /terms
+Allow: /dmca
+Allow: /ads.txt
 Disallow: /admin/
 Disallow: /api/
 

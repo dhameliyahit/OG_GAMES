@@ -6,6 +6,7 @@ import { processGameZip, healAndAuditExistingGame } from '../services/zipService
 import { recordGameIssue, clearAuditIssuesForGame, recalculateGameHealth } from '../services/issueService.js';
 import { runAutomatedVerification } from '../services/verifyService.js';
 import { matchCategoriesForGame } from '../services/categoryMatcher.js';
+import { generateSeoGameDraft, countWords } from '../services/seoContentService.js';
 import { isAdminRequest, requireAdmin } from '../utils/authToken.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -150,6 +151,90 @@ export default async function gameRoutes(fastify, options) {
     return { success: true, game };
   });
 
+  // POST generate 150-200 word SEO title, description, tags & controls draft (without saving)
+  fastify.post('/games/seo-suggest', { preHandler: requireAdmin }, async (request) => {
+    const body = request.body || {};
+    const draft = generateSeoGameDraft(body);
+    return { success: true, ...draft };
+  });
+
+  // POST auto-upgrade SEO content for a single existing game
+  fastify.post('/games/:id/seo-upgrade', { preHandler: requireAdmin }, async (request, reply) => {
+    const { id } = request.params;
+    const game = db.prepare(`${GAME_SELECT} WHERE g.id = ?`).get(id);
+    if (!game) {
+      return reply.code(404).send({ success: false, message: 'Game not found.' });
+    }
+
+    const draft = generateSeoGameDraft(game);
+    const nextTitle = draft.suggestedTitle || game.title;
+    const nextControls =
+      !game.controls || game.controls === '[]'
+        ? JSON.stringify(draft.suggestedControls)
+        : game.controls;
+
+    db.prepare(`
+      UPDATE games
+      SET title = ?, description = ?, tags = ?, controls = ?, updated_at = CURRENT_TIMESTAMP
+      WHERE id = ?
+    `).run(nextTitle, draft.suggestedDescription, draft.suggestedTags, nextControls, game.id);
+
+    const updated = db.prepare(`${GAME_SELECT} WHERE g.id = ?`).get(game.id);
+    return {
+      success: true,
+      wordCount: draft.wordCount,
+      message: `Upgraded SEO copy (${draft.wordCount} words) for "${updated.title}".`,
+      game: updated,
+    };
+  });
+
+  // POST batch-upgrade SEO content across existing thin games (< 130 words, or overwrite=true)
+  fastify.post('/games/seo-upgrade-all', { preHandler: requireAdmin }, async (request) => {
+    const { overwrite = false } = request.body || {};
+    const allGames = db.prepare(`${GAME_SELECT} ORDER BY g.id ASC`).all();
+    const dbCategories = db.prepare('SELECT * FROM categories ORDER BY name ASC').all();
+
+    let updatedCount = 0;
+    let skippedCount = 0;
+
+    const updateStmt = db.prepare(`
+      UPDATE games
+      SET title = ?, description = ?, tags = ?, controls = ?, updated_at = CURRENT_TIMESTAMP
+      WHERE id = ?
+    `);
+
+    for (const game of allGames) {
+      const currentWords = countWords(game.description);
+      if (!overwrite && currentWords >= 130) {
+        skippedCount += 1;
+        continue;
+      }
+
+      const draft = generateSeoGameDraft(game, dbCategories);
+      const nextControls =
+        !game.controls || game.controls === '[]'
+          ? JSON.stringify(draft.suggestedControls)
+          : game.controls;
+
+      updateStmt.run(
+        draft.suggestedTitle || game.title,
+        draft.suggestedDescription,
+        draft.suggestedTags,
+        nextControls,
+        game.id
+      );
+      updatedCount += 1;
+    }
+
+    return {
+      success: true,
+      updated: updatedCount,
+      skipped: skippedCount,
+      total: allGames.length,
+      message: `SEO upgrade complete: ${updatedCount} games expanded to 150–210 words (${skippedCount} already rich skipped).`,
+    };
+  });
+
   // POST upload game ZIP and full metadata
   fastify.post('/games/upload', { preHandler: requireAdmin }, async (request, reply) => {
     const parts = request.parts();
@@ -228,18 +313,49 @@ export default async function gameRoutes(fastify, options) {
       const suggested = matchCategoriesForGame({ title, description, tags });
       categoryIds = suggested.matchedIds;
     }
+
+    // Auto-generate 150-200 word SEO description & tags when uploading without manual text
+    let finalDescription = (description || '').trim();
+    let finalTags = (tags || '').trim();
+    let finalControls = controls;
+    if (!finalDescription) {
+      const seoDraft = generateSeoGameDraft({
+        title,
+        description: '',
+        tags: finalTags,
+        categoryIds,
+        developer,
+        game_engine,
+        platforms,
+        controls,
+      });
+      finalDescription = seoDraft.suggestedDescription;
+      if (!finalTags) finalTags = seoDraft.suggestedTags;
+      if (!finalControls || finalControls === '[]') finalControls = seoDraft.suggestedControls;
+    }
     const slug = toCleanSlug(fields.slug || title);
 
     if (!slug) {
       return reply.code(400).send({ success: false, message: 'Invalid game title/slug.' });
     }
 
-    const existing = db.prepare('SELECT id FROM games WHERE slug = ?').get(slug);
+    const existing = db.prepare('SELECT id, title FROM games WHERE slug = ? OR LOWER(TRIM(title)) = LOWER(TRIM(?))').get(slug, title);
     if (existing) {
       return reply.code(400).send({
         success: false,
-        message: `A game with slug "${slug}" already exists. Choose a different title or slug.`
+        message: `A game named "${existing.title}" (or slug "${slug}") already exists. Duplicates are blocked.`
       });
+    }
+
+    if (cleanSourceType === 'embed' && cleanSourceUrl) {
+      const cleanCheck = cleanSourceUrl.replace(/\/+$/, '');
+      const dupUrl = db.prepare('SELECT id, title FROM games WHERE LOWER(TRIM(source_url)) = LOWER(?) OR LOWER(TRIM(game_path)) = LOWER(?)').get(cleanCheck, cleanCheck);
+      if (dupUrl) {
+        return reply.code(400).send({
+          success: false,
+          message: `This embed URL is already used by "${dupUrl.title}".`
+        });
+      }
     }
 
     try {
@@ -271,14 +387,14 @@ export default async function gameRoutes(fastify, options) {
       const result = stmt.run(
         title.trim(),
         slug,
-        description || '',
+        finalDescription,
         developer || '',
         release_date || '',
         game_engine || 'HTML5 / Canvas',
         platforms || 'Browser (Desktop, Mobile, Tablet)',
         orientation || 'Landscape',
-        tags || '',
-        normalizeControlsJson(controls),
+        finalTags,
+        normalizeControlsJson(finalControls),
         cleanSourceType,
         cleanSourceProvider,
         cleanSourceUrl,
@@ -625,16 +741,7 @@ export default async function gameRoutes(fastify, options) {
     };
   });
 
-  // DELETE a game (removes from database AND deletes game folder + thumbnail on disk)
-  fastify.delete('/games/:id', { preHandler: requireAdmin }, async (request, reply) => {
-    const { id } = request.params;
-    const game = db.prepare('SELECT * FROM games WHERE id = ?').get(id);
-
-    if (!game) {
-      return reply.code(404).send({ success: false, message: 'Game not found.' });
-    }
-
-    // 1. Delete extracted game folder from disk
+  const deleteGameAssetsAndRow = (game) => {
     if (game.slug) {
       const gameDiskPath = path.resolve(__dirname, '../../../client/public/games', game.slug);
       if (fs.existsSync(gameDiskPath)) {
@@ -646,7 +753,6 @@ export default async function gameRoutes(fastify, options) {
       }
     }
 
-    // 2. Delete thumbnail from disk if exists
     if (game.thumbnail && game.thumbnail.startsWith('/uploads/')) {
       const thumbFile = game.thumbnail.replace('/uploads/', '');
       const thumbPath = path.join(uploadsDir, thumbFile);
@@ -659,10 +765,133 @@ export default async function gameRoutes(fastify, options) {
       }
     }
 
-    // 3. Delete from database
-    db.prepare('DELETE FROM game_categories WHERE game_id = ?').run(id);
-    db.prepare('DELETE FROM games WHERE id = ?').run(id);
+    db.prepare('DELETE FROM game_categories WHERE game_id = ?').run(game.id);
+    db.prepare('DELETE FROM games WHERE id = ?').run(game.id);
+  };
 
+  // POST bulk operations on selected game IDs (publish, testing, draft, seo_upgrade, heal_verify, add_category, delete)
+  fastify.post('/games/bulk', { preHandler: requireAdmin }, async (request, reply) => {
+    const { ids = [], action = '', category_id = null } = request.body || {};
+    const cleanIds = [...new Set((Array.isArray(ids) ? ids : []).map(Number).filter(Boolean))];
+    if (cleanIds.length === 0) {
+      return reply.code(400).send({ success: false, message: 'Select at least one game first.' });
+    }
+
+    const dbCategories = db.prepare('SELECT * FROM categories ORDER BY name ASC').all();
+    let processed = 0;
+
+    if (['publish', 'testing', 'draft'].includes(action)) {
+      const nextStatus = action === 'publish' ? 'published' : action;
+      const stmt = db.prepare('UPDATE games SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?');
+      for (const gid of cleanIds) {
+        const res = stmt.run(nextStatus, gid);
+        if (res.changes > 0) processed += 1;
+      }
+      return {
+        success: true,
+        processed,
+        message: `Updated ${processed} game(s) to "${nextStatus}".`,
+      };
+    }
+
+    if (action === 'seo_upgrade') {
+      const updateStmt = db.prepare(`
+        UPDATE games
+        SET title = ?, description = ?, tags = ?, controls = ?, updated_at = CURRENT_TIMESTAMP
+        WHERE id = ?
+      `);
+      for (const gid of cleanIds) {
+        const game = db.prepare(`${GAME_SELECT} WHERE g.id = ?`).get(gid);
+        if (!game) continue;
+        const draft = generateSeoGameDraft(game, dbCategories);
+        const nextControls =
+          !game.controls || game.controls === '[]'
+            ? JSON.stringify(draft.suggestedControls)
+            : game.controls;
+        updateStmt.run(
+          draft.suggestedTitle || game.title,
+          draft.suggestedDescription,
+          draft.suggestedTags,
+          nextControls,
+          game.id
+        );
+        processed += 1;
+      }
+      return {
+        success: true,
+        processed,
+        message: `Upgraded SEO title, 150–210w description & tags for ${processed} game(s).`,
+      };
+    }
+
+    if (action === 'heal_verify') {
+      for (const gid of cleanIds) {
+        const game = db.prepare('SELECT * FROM games WHERE id = ?').get(gid);
+        if (!game) continue;
+        if (game.source_type !== 'embed') {
+          healAndAuditExistingGame(game.slug);
+        }
+        await runAutomatedVerification(game.id);
+        recalculateGameHealth(game.id);
+        processed += 1;
+      }
+      return {
+        success: true,
+        processed,
+        message: `Scanned, healed & verified ${processed} selected game(s).`,
+      };
+    }
+
+    if (action === 'add_category') {
+      const catId = Number(category_id);
+      const cat = catId ? db.prepare('SELECT id, name FROM categories WHERE id = ?').get(catId) : null;
+      if (!cat) {
+        return reply.code(400).send({ success: false, message: 'Please choose a valid category.' });
+      }
+      const insertCat = db.prepare('INSERT OR IGNORE INTO game_categories (game_id, category_id) VALUES (?, ?)');
+      for (const gid of cleanIds) {
+        const g = db.prepare('SELECT id, category_id FROM games WHERE id = ?').get(gid);
+        if (!g) continue;
+        insertCat.run(gid, cat.id);
+        if (!g.category_id) {
+          db.prepare('UPDATE games SET category_id = ? WHERE id = ?').run(cat.id, gid);
+        }
+        processed += 1;
+      }
+      return {
+        success: true,
+        processed,
+        message: `Added category "${cat.name}" to ${processed} game(s).`,
+      };
+    }
+
+    if (action === 'delete') {
+      for (const gid of cleanIds) {
+        const game = db.prepare('SELECT * FROM games WHERE id = ?').get(gid);
+        if (!game) continue;
+        deleteGameAssetsAndRow(game);
+        processed += 1;
+      }
+      return {
+        success: true,
+        processed,
+        message: `Permanently deleted ${processed} selected game(s) and their disk files.`,
+      };
+    }
+
+    return reply.code(400).send({ success: false, message: 'Unsupported bulk action.' });
+  });
+
+  // DELETE a game (removes from database AND deletes game folder + thumbnail on disk)
+  fastify.delete('/games/:id', { preHandler: requireAdmin }, async (request, reply) => {
+    const { id } = request.params;
+    const game = db.prepare('SELECT * FROM games WHERE id = ?').get(id);
+
+    if (!game) {
+      return reply.code(404).send({ success: false, message: 'Game not found.' });
+    }
+
+    deleteGameAssetsAndRow(game);
     return { success: true, message: `Game "${game.title}" and its files were deleted completely.` };
   });
 }

@@ -8,6 +8,12 @@ const categoryParam = Astro.url.searchParams.get('category') || 'all';
 const searchParam = Astro.url.searchParams.get('q') || '';
 const sortParam = Astro.url.searchParams.get('sort') || '';
 
+// Consolidate category query URLs onto clean SEO paths (/category/<slug>)
+if (categoryParam && categoryParam !== 'all' && !searchParam.trim()) {
+  const qs = sortParam ? `?sort=${encodeURIComponent(sortParam)}` : '';
+  return Astro.redirect(`/category/${encodeURIComponent(categoryParam)}${qs}`, 301);
+}
+
 const [games, categories, settings] = await Promise.all([
   fetchPublishedGames({
     category: categoryParam,
@@ -38,11 +44,24 @@ if (searchParam.trim()) {
 }
 
 const siteUrl = (settings.site_url || Astro.url.origin).replace(/\/+$/, '');
+const siteName = settings.site_name || 'OG Gamz';
 const pageTitle = activeCategoryObj
-  ? `${activeCategoryObj.name} Games - Play Free Online on ${settings.site_name}`
-  : settings.meta_title;
+  ? `Free ${activeCategoryObj.name} Games Online | ${siteName}`
+  : (settings.meta_title || `${siteName} - Play Free Online Games, Car Games & Browser Games`);
 
 const pageDesc = activeCategoryObj?.description || settings.meta_description;
+const seoKeywords = [
+  'og gamz',
+  'og games',
+  'online games',
+  'free browser games',
+  'car games',
+  'bus games',
+  'racing games',
+  'html5 games',
+  'play free games online',
+  ...categories.map((c) => `${c.name.toLowerCase()} games`),
+].join(', ');
 
 const structuredData = [
   {
@@ -61,7 +80,8 @@ const structuredData = [
 <Layout
   title={pageTitle}
   description={pageDesc}
-  canonicalUrl={categoryParam !== 'all' ? `${siteUrl}/?category=${encodeURIComponent(categoryParam)}` : `${siteUrl}/`}
+  canonicalUrl={categoryParam !== 'all' ? `${siteUrl}/category/${encodeURIComponent(categoryParam)}` : `${siteUrl}/`}
+  keywords={seoKeywords}
   structuredData={structuredData}
 >
   <div class="home-page-content">
@@ -69,6 +89,55 @@ const structuredData = [
       <CategoryBar categories={categories} activeCategory={categoryParam} />
     )}
     <GameGrid games={games} title={gridTitle} activeSort={sortParam} activeCategory={categoryParam} />
+
+    <!-- Editorial Publisher Content & FAQ (Improves SEO & AdSense Content Compliance) -->
+    <section class="about-portal-seo" aria-label="About OG Gamz">
+      <div class="seo-intro-card">
+        <h1>Play Free Instant Online Games on {siteName} (OG Games)</h1>
+        <p>
+          Welcome to <strong>{siteName}</strong> ({siteUrl.replace(/^https?:\/\//, '')}), your hub for
+          <strong>OG Games</strong> and instant-play HTML5, WebGL, and Canvas browser games. Enjoy car games,
+          bus driving simulators, 3D racing, multiplayer shooters, brain puzzles, and arcade hits right in your
+          desktop or mobile browser with zero downloads or sign-ups.
+        </p>
+
+        {categories.length > 0 && (
+          <div class="seo-genre-links">
+            <span>Popular Genres:</span>
+            {categories.map((cat) => (
+              <a href={`/category/${encodeURIComponent(cat.slug)}`}>
+                {/games$/i.test(cat.name) ? cat.name : `${cat.name} Games`}{Number(cat.games_count || 0) > 0 ? ` (${cat.games_count})` : ''}
+              </a>
+            ))}
+          </div>
+        )}
+
+        <div class="seo-highlights-grid">
+          <div class="seo-hl-box">
+            <h3>Verified &amp; Safe Gameplay</h3>
+            <p>
+              Each title passes automated entry validation and asset health checks before publishing. Microphone
+              and camera requests are blocked at the browser layer for player privacy.
+            </p>
+          </div>
+          <div class="seo-hl-box">
+            <h3>{categories.length || 6}+ Curated Genres</h3>
+            <p>
+              Explore {games.length} live games across action, car games, racing, multiplayer, 3D WebGL, shooter,
+              puzzle, and arcade classics — with Saved Favorites Drawer and Recently Played history built in.
+            </p>
+          </div>
+          <div class="seo-hl-box">
+            <h3>Quick Questions</h3>
+            <p>
+              <strong>Are all OG Games free?</strong> Yes, every game on {siteName} is 100% free to play
+              online with no downloads required. Need help or want to submit a game? Visit our{' '}
+              <a href="/contact">Contact page</a>.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
   </div>
 </Layout>
 
@@ -76,7 +145,92 @@ const structuredData = [
   .home-page-content {
     width: 100%;
     max-width: 100%;
-    padding: 8px 0 40px;
+    padding: 8px 0 24px;
     box-sizing: border-box;
+  }
+
+  .about-portal-seo {
+    margin-top: 42px;
+  }
+
+  .seo-intro-card {
+    background: #141622;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 16px;
+    padding: 26px 24px;
+    color: #b8bfd6;
+    line-height: 1.7;
+  }
+
+  .seo-intro-card h1,
+  .seo-intro-card h2 {
+    margin: 0 0 10px;
+    color: #fff;
+    font-size: 1.25rem;
+  }
+
+  .seo-genre-links {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 18px;
+    font-size: 0.8rem;
+    color: #9da4bc;
+  }
+
+  .seo-genre-links a {
+    color: #dbe0f3;
+    background: rgba(128, 101, 255, 0.14);
+    border: 1px solid rgba(128, 101, 255, 0.28);
+    border-radius: 999px;
+    padding: 4px 11px;
+    text-decoration: none;
+    font-size: 0.77rem;
+  }
+
+  .seo-genre-links a:hover {
+    background: #684afc;
+    color: #fff;
+  }
+
+  .seo-intro-card p {
+    margin: 0 0 18px;
+    font-size: 0.9rem;
+  }
+
+  .seo-intro-card a {
+    color: #a99aff;
+  }
+
+  .seo-highlights-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+  }
+
+  .seo-hl-box {
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: 12px;
+    padding: 16px;
+  }
+
+  .seo-hl-box h3 {
+    margin: 0 0 6px;
+    font-size: 0.95rem;
+    color: #fff;
+  }
+
+  .seo-hl-box p {
+    margin: 0;
+    font-size: 0.83rem;
+    color: #9da4bc;
+  }
+
+  @media (max-width: 820px) {
+    .seo-highlights-grid {
+      grid-template-columns: 1fr;
+    }
   }
 </style>

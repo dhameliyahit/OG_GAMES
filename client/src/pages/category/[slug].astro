@@ -1,0 +1,262 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import GameGrid from '../../components/home/GameGrid.astro';
+import CategoryBar from '../../components/home/CategoryBar.astro';
+import { fetchPublishedGames, fetchCategories, fetchSiteSettings } from '../../services/gameService';
+
+const { slug } = Astro.params;
+const sortParam = Astro.url.searchParams.get('sort') || '';
+
+const [games, categories, settings] = await Promise.all([
+  fetchPublishedGames({
+    category: slug || 'all',
+    sort: sortParam,
+  }),
+  fetchCategories(),
+  fetchSiteSettings(),
+]);
+
+const activeCategoryObj = categories.find(
+  (c) => c.slug.toLowerCase() === String(slug || '').toLowerCase()
+);
+
+if (!activeCategoryObj) {
+  return Astro.redirect('/');
+}
+
+const siteName = settings.site_name || 'OG Gamz';
+const siteUrl = (settings.site_url || Astro.url.origin).replace(/\/+$/, '');
+const catName = activeCategoryObj.name;
+const catLabel = /games$/i.test(catName) ? catName : `${catName} Games`;
+const catLower = catLabel.toLowerCase();
+const canonicalUrl = `${siteUrl}/category/${encodeURIComponent(activeCategoryObj.slug)}`;
+
+const pageTitle = `Free ${catLabel} Online - Play Best ${catLabel} | ${siteName}`;
+const pageDesc =
+  activeCategoryObj.description && activeCategoryObj.description.trim().length > 25
+    ? `${activeCategoryObj.description.trim()}. Play ${games.length} curated free online ${catLower} instantly on ${siteName} (${siteUrl.replace(/^https?:\/\//, '')}) with no downloads required.`
+    : `Play the best free online ${catLower} on ${siteName}. Instant browser gameplay with keyboard and touch controls across desktop and mobile.`;
+
+const keywords = [
+  catLower,
+  `free ${catLower} online`,
+  `play ${catLower}`,
+  'og games',
+  'og gamz',
+  'online browser games',
+  'html5 games',
+  'no download games',
+].join(', ');
+
+const structuredData = [
+  {
+    '@type': 'CollectionPage',
+    name: `Free ${catLabel} Online`,
+    url: canonicalUrl,
+    description: pageDesc,
+    isPartOf: { '@type': 'WebSite', name: siteName, url: siteUrl },
+  },
+  {
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Online Games', item: `${siteUrl}/` },
+      { '@type': 'ListItem', position: 2, name: catLabel, item: canonicalUrl },
+    ],
+  },
+];
+
+const otherCategories = categories.filter((c) => c.slug !== activeCategoryObj.slug && Number(c.games_count || 0) > 0).slice(0, 8);
+---
+
+<Layout
+  title={pageTitle}
+  description={pageDesc}
+  canonicalUrl={canonicalUrl}
+  keywords={keywords}
+  structuredData={structuredData}
+>
+  <div class="cat-page-content">
+    <nav class="cat-breadcrumb" aria-label="Breadcrumb">
+      <a href="/">Home</a>
+      <span>&gt;</span>
+      <span>{catLabel}</span>
+    </nav>
+
+    <header class="cat-hero-header">
+      <h1>Free {catLabel} Online</h1>
+      <p>
+        Explore {games.length} tested {catLower} on {siteName}. Play instantly in
+        your desktop or mobile browser with full-screen mode and zero installations.
+      </p>
+    </header>
+
+    {settings.show_category_bar !== 'false' && (
+      <CategoryBar categories={categories} activeCategory={activeCategoryObj.slug} />
+    )}
+
+    <GameGrid
+      games={games}
+      title={catLabel}
+      activeSort={sortParam}
+      activeCategory={activeCategoryObj.slug}
+      basePath={`/category/${encodeURIComponent(activeCategoryObj.slug)}`}
+    />
+
+    <!-- Rich Editorial Genre Guide & FAQ (SEO + AdSense Content Compliance) -->
+    <section class="cat-editorial-guide" aria-label={`About ${catLabel}`}>
+      <h2>About Free {catLabel} on {siteName}</h2>
+      <p>
+        Whether you are looking for quick arcade sessions or deep WebGL challenges, our {catLower} collection
+        on <strong>{siteName}</strong> brings together instant-play HTML5 games designed for fast startup and responsive
+        gameplay. {activeCategoryObj.description ? activeCategoryObj.description + '.' : ''} Every title is
+        checked for smooth controls, desktop and mobile compatibility, and distraction-free full-screen play.
+      </p>
+
+      <div class="cat-guide-grid">
+        <div class="guide-box">
+          <h3>Instant Play — Zero Downloads</h3>
+          <p>
+            Every {catLower.replace(/\s+games$/, '')} game runs directly inside modern web browsers (Chrome, Safari, Firefox, and
+            Edge) using HTML5 Canvas and WebGL technology — no APK files, installers, or account sign-ups required.
+          </p>
+        </div>
+        <div class="guide-box">
+          <h3>{catLabel} Controls &amp; Tips</h3>
+          <p>
+            Most desktop titles support standard WASD / Arrow keys and mouse aim, while mobile-friendly games adapt to
+            on-screen touch buttons. Press <strong>F</strong> on any game stage to toggle fullscreen mode or save
+            your favorites into your personal drawer.
+          </p>
+        </div>
+      </div>
+
+      {otherCategories.length > 0 && (
+        <div class="cat-more-links">
+          <span>Browse More Genres:</span>
+          {otherCategories.map((oc) => (
+            <a href={`/category/${encodeURIComponent(oc.slug)}`}>{/games$/i.test(oc.name) ? oc.name : `${oc.name} Games`}</a>
+          ))}
+        </div>
+      )}
+    </section>
+  </div>
+</Layout>
+
+<style>
+  .cat-page-content {
+    width: 100%;
+    padding: 8px 0 28px;
+  }
+
+  .cat-breadcrumb {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.8rem;
+    color: #8b92a8;
+    margin-bottom: 10px;
+  }
+
+  .cat-breadcrumb a {
+    color: #a99aff;
+    text-decoration: none;
+  }
+
+  .cat-hero-header {
+    margin-bottom: 18px;
+  }
+
+  .cat-hero-header h1 {
+    margin: 0 0 6px;
+    font-size: 1.65rem;
+    font-weight: 800;
+    color: #fff;
+  }
+
+  .cat-hero-header p {
+    margin: 0;
+    font-size: 0.9rem;
+    color: #9da4bc;
+    max-width: 780px;
+    line-height: 1.6;
+  }
+
+  .cat-editorial-guide {
+    margin-top: 40px;
+    background: #141622;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 16px;
+    padding: 24px;
+    color: #b8bfd6;
+    line-height: 1.7;
+  }
+
+  .cat-editorial-guide h2 {
+    margin: 0 0 10px;
+    color: #fff;
+    font-size: 1.2rem;
+  }
+
+  .cat-editorial-guide p {
+    margin: 0 0 16px;
+    font-size: 0.9rem;
+  }
+
+  .cat-guide-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+    margin-bottom: 18px;
+  }
+
+  .guide-box {
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: 12px;
+    padding: 16px;
+  }
+
+  .guide-box h3 {
+    margin: 0 0 6px;
+    color: #fff;
+    font-size: 0.95rem;
+  }
+
+  .guide-box p {
+    margin: 0;
+    font-size: 0.83rem;
+    color: #9da4bc;
+  }
+
+  .cat-more-links {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding-top: 14px;
+    border-top: 1px solid rgba(255, 255, 255, 0.07);
+    font-size: 0.82rem;
+    color: #8b92a8;
+  }
+
+  .cat-more-links a {
+    color: #cbd2e6;
+    background: rgba(128, 101, 255, 0.14);
+    border: 1px solid rgba(128, 101, 255, 0.28);
+    padding: 4px 11px;
+    border-radius: 999px;
+    text-decoration: none;
+    font-size: 0.78rem;
+  }
+
+  .cat-more-links a:hover {
+    background: #684afc;
+    color: #fff;
+  }
+
+  @media (max-width: 760px) {
+    .cat-guide-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

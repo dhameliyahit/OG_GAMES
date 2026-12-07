@@ -27,6 +27,7 @@ import {
   BsShieldCheck,
   BsExclamationTriangleFill,
   BsWrenchAdjustableCircleFill,
+  BsMagic,
 } from 'react-icons/bs';
 import {
   getGames,
@@ -40,6 +41,8 @@ import {
   getIssues,
   updateIssue,
   deleteGame,
+  upgradeAllGamesSeo,
+  bulkGamesAction,
   getBackendUrl,
 } from '../services/api';
 import GameFormFields from '../components/GameFormFields';
@@ -226,6 +229,23 @@ const GamesPage = () => {
   const [inspectIssues, setInspectIssues] = useState([]);
   const [inspectLoading, setInspectLoading] = useState(false);
   const [healingGameId, setHealingGameId] = useState(null);
+  const [seoUpgradingAll, setSeoUpgradingAll] = useState(false);
+  const [selectedIds, setSelectedIds] = useState([]);
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [bulkCategoryId, setBulkCategoryId] = useState('');
+
+  const handleBatchSeoUpgrade = async () => {
+    try {
+      setSeoUpgradingAll(true);
+      const res = await upgradeAllGamesSeo(false);
+      notify(res.message || 'Auto-SEO batch upgrade complete!', 'success');
+      await fetchData({ silent: true });
+    } catch (err) {
+      notify('Auto-SEO upgrade failed: ' + (err.response?.data?.message || err.message), 'danger');
+    } finally {
+      setSeoUpgradingAll(false);
+    }
+  };
 
   const openDiagnostics = async (game) => {
     setInspectGame(game);
@@ -339,6 +359,49 @@ const GamesPage = () => {
       return true;
     });
   }, [games, filterCategory, filterSource, searchTerm]);
+
+  const isAllFilteredSelected =
+    filteredGames.length > 0 && filteredGames.every((g) => selectedIds.includes(g.id));
+
+  const toggleSelectId = (id) => {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    );
+  };
+
+  const toggleSelectAllFiltered = () => {
+    if (isAllFilteredSelected) {
+      const visibleSet = new Set(filteredGames.map((g) => g.id));
+      setSelectedIds((prev) => prev.filter((id) => !visibleSet.has(id)));
+    } else {
+      const merged = new Set([...selectedIds, ...filteredGames.map((g) => g.id)]);
+      setSelectedIds([...merged]);
+    }
+  };
+
+  const handleBulkAction = async (action, extra = {}) => {
+    if (selectedIds.length === 0) return;
+    if (
+      action === 'delete' &&
+      !window.confirm(`Permanently delete ${selectedIds.length} selected game(s) and their files?`)
+    ) {
+      return;
+    }
+
+    try {
+      setBulkBusy(true);
+      const res = await bulkGamesAction(selectedIds, action, extra);
+      notify(res.message || 'Bulk action completed.', action === 'delete' ? 'warning' : 'success');
+      if (action === 'delete') {
+        setSelectedIds([]);
+      }
+      await fetchData({ silent: true });
+    } catch (err) {
+      notify('Bulk operation failed: ' + (err.response?.data?.message || err.message), 'danger');
+    } finally {
+      setBulkBusy(false);
+    }
+  };
 
   const handleQuickAddCategory = async (e) => {
     e.preventDefault();
@@ -534,18 +597,30 @@ const GamesPage = () => {
           <h3 className="fw-bold mb-1">Games Catalog</h3>
           <p className="text-muted mb-0">Upload packages, assign categories, test gameplay, and publish.</p>
         </div>
-        <Button
-          variant="primary"
-          onClick={() => {
-            setUploadForm(EMPTY_FORM);
-            setUploadError('');
-            setUploadSuccess('');
-            setShowUploadModal(true);
-          }}
-          className="fw-semibold"
-        >
-          <BsPlusLg className="me-1" /> Add New Game
-        </Button>
+        <div className="d-flex flex-wrap gap-2">
+          <Button
+            variant="outline-success"
+            disabled={seoUpgradingAll}
+            onClick={handleBatchSeoUpgrade}
+            className="fw-semibold d-inline-flex align-items-center gap-1"
+            title="Expand existing games with short descriptions to 150-200 SEO words, tags & controls"
+          >
+            {seoUpgradingAll ? <Spinner size="sm" animation="border" /> : <BsMagic />}
+            {seoUpgradingAll ? 'Upgrading SEO...' : 'Auto-SEO Thin Games (150–200w)'}
+          </Button>
+          <Button
+            variant="primary"
+            onClick={() => {
+              setUploadForm(EMPTY_FORM);
+              setUploadError('');
+              setUploadSuccess('');
+              setShowUploadModal(true);
+            }}
+            className="fw-semibold"
+          >
+            <BsPlusLg className="me-1" /> Add New Game
+          </Button>
+        </div>
       </div>
 
       {toastMsg && (
@@ -596,6 +671,17 @@ const GamesPage = () => {
                 </option>
               ))}
             </Form.Select>
+
+            {filteredGames.length > 0 && (
+              <Form.Check
+                type="checkbox"
+                id="select-all-filtered"
+                className="small fw-semibold ms-1"
+                label={`Select All (${filteredGames.length})`}
+                checked={isAllFilteredSelected}
+                onChange={toggleSelectAllFiltered}
+              />
+            )}
           </div>
 
           <div className="d-flex align-items-center gap-2">
@@ -630,6 +716,85 @@ const GamesPage = () => {
         </div>
       </Card>
 
+      {/* Sticky Bulk Action Bar when games are selected */}
+      {selectedIds.length > 0 && (
+        <Card className="border-primary shadow-sm mb-3 p-2 px-3 bg-primary bg-opacity-10">
+          <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <div className="d-flex align-items-center gap-2">
+              <Badge bg="primary" className="px-2 py-1">{selectedIds.length} selected</Badge>
+              <Button size="sm" variant="link" className="p-0 text-decoration-none small" onClick={() => setSelectedIds([])}>
+                Clear
+              </Button>
+            </div>
+
+            <div className="d-flex flex-wrap align-items-center gap-2">
+              <Button
+                size="sm"
+                variant="success"
+                disabled={bulkBusy}
+                onClick={() => handleBulkAction('publish')}
+              >
+                <BsCheckCircle className="me-1" /> Approve &amp; Publish
+              </Button>
+              <Button
+                size="sm"
+                variant="warning"
+                disabled={bulkBusy}
+                onClick={() => handleBulkAction('testing')}
+              >
+                Move to Testing
+              </Button>
+              <Button
+                size="sm"
+                variant="primary"
+                disabled={bulkBusy}
+                onClick={() => handleBulkAction('seo_upgrade')}
+              >
+                <BsMagic className="me-1" /> SEO Upgrade (150–200w)
+              </Button>
+              <Button
+                size="sm"
+                variant="info"
+                text="dark"
+                disabled={bulkBusy}
+                onClick={() => handleBulkAction('heal_verify')}
+              >
+                <BsWrenchAdjustableCircleFill className="me-1" /> Heal &amp; Verify
+              </Button>
+
+              <InputGroup size="sm" style={{ width: '215px' }}>
+                <Form.Select
+                  value={bulkCategoryId}
+                  onChange={(e) => setBulkCategoryId(e.target.value)}
+                  disabled={bulkBusy}
+                >
+                  <option value="">+ Add Category...</option>
+                  {categories.map((cat) => (
+                    <option key={cat.id} value={cat.id}>{cat.name}</option>
+                  ))}
+                </Form.Select>
+                <Button
+                  variant="outline-dark"
+                  disabled={bulkBusy || !bulkCategoryId}
+                  onClick={() => handleBulkAction('add_category', { category_id: bulkCategoryId })}
+                >
+                  Apply
+                </Button>
+              </InputGroup>
+
+              <Button
+                size="sm"
+                variant="danger"
+                disabled={bulkBusy}
+                onClick={() => handleBulkAction('delete')}
+              >
+                <BsTrash className="me-1" /> Delete
+              </Button>
+            </div>
+          </div>
+        </Card>
+      )}
+
       {/* Main Content Area: Grid or List */}
       {loading ? (
         <div className="bg-white rounded-3 shadow-sm text-center py-5">
@@ -649,9 +814,10 @@ const GamesPage = () => {
         <Row className="g-3">
           {filteredGames.map((game) => {
             const catList = game.category_names ? game.category_names.split(', ') : [];
+            const isSelected = selectedIds.includes(game.id);
             return (
               <Col key={game.id} xs={12} sm={6} lg={4} xl={3}>
-                <Card className="h-100 border-0 shadow-sm admin-game-card overflow-hidden">
+                <Card className={`h-100 shadow-sm admin-game-card overflow-hidden ${isSelected ? 'border border-2 border-primary' : 'border-0'}`}>
                   <div className="position-relative bg-dark" style={{ aspectRatio: '16 / 9' }}>
                     {game.thumbnail ? (
                       <img
@@ -664,7 +830,15 @@ const GamesPage = () => {
                         <BsController size={40} />
                       </div>
                     )}
-                    <div className="position-absolute top-0 start-0 p-2 d-flex flex-wrap gap-1">
+                    <div className="position-absolute top-0 start-0 p-2 d-flex flex-wrap align-items-center gap-1">
+                      <Form.Check
+                        type="checkbox"
+                        checked={isSelected}
+                        onChange={() => toggleSelectId(game.id)}
+                        title="Select game for bulk actions"
+                        className="bg-white rounded px-1 m-0 shadow-sm"
+                        style={{ paddingTop: '1px', paddingBottom: '1px' }}
+                      />
                       {statusBadge(game.status)}
                       {renderVerifyBadge(game, openDiagnostics)}
                       {renderHealthBadge(game, openDiagnostics)}
@@ -786,6 +960,14 @@ const GamesPage = () => {
             <Table hover align="middle" className="mb-0">
               <thead className="table-light small text-secondary">
                 <tr>
+                  <th style={{ width: '36px' }}>
+                    <Form.Check
+                      type="checkbox"
+                      checked={isAllFilteredSelected}
+                      onChange={toggleSelectAllFiltered}
+                      title="Select all matching games"
+                    />
+                  </th>
                   <th>GAME</th>
                   <th>SOURCE</th>
                   <th>CATEGORIES</th>
@@ -798,8 +980,17 @@ const GamesPage = () => {
               <tbody>
                 {filteredGames.map((game) => {
                   const catList = game.category_names ? game.category_names.split(', ') : [];
+                  const isSelected = selectedIds.includes(game.id);
                   return (
-                    <tr key={game.id}>
+                    <tr key={game.id} className={isSelected ? 'table-primary bg-opacity-25' : ''}>
+                      <td>
+                        <Form.Check
+                          type="checkbox"
+                          checked={isSelected}
+                          onChange={() => toggleSelectId(game.id)}
+                          aria-label={`Select ${game.title}`}
+                        />
+                      </td>
                       <td>
                         <div className="d-flex align-items-center gap-2">
                           {game.thumbnail ? (

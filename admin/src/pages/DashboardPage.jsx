@@ -15,22 +15,37 @@ import {
   BsGearFill,
   BsBugFill,
 } from 'react-icons/bs';
-import { getGames, getCategories, getBackendUrl } from '../services/api';
+import {
+  getGames,
+  getCategories,
+  getSiteSettings,
+  getIssues,
+  getBackendUrl,
+} from '../services/api';
 
 const DashboardPage = () => {
   const { user } = useAuth();
   const navigate = useNavigate();
   const [games, setGames] = useState([]);
   const [categories, setCategories] = useState([]);
+  const [siteSettings, setSiteSettings] = useState({});
+  const [openIssuesCount, setOpenIssuesCount] = useState(0);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     const loadStats = async () => {
       try {
         setLoading(true);
-        const [gamesData, catsData] = await Promise.all([getGames('all'), getCategories()]);
+        const [gamesData, catsData, settingsRes, issuesRes] = await Promise.all([
+          getGames('all'),
+          getCategories(),
+          getSiteSettings().catch(() => ({ settings: {} })),
+          getIssues({ status: 'open' }).catch(() => ({ summary: { open: 0 } })),
+        ]);
         setGames(gamesData);
         setCategories(catsData);
+        setSiteSettings(settingsRes?.settings || {});
+        setOpenIssuesCount(issuesRes?.summary?.open || 0);
       } catch (e) {
         console.error('Failed to load dashboard stats:', e);
       } finally {
@@ -62,6 +77,67 @@ const DashboardPage = () => {
       return acc;
     }, {})
   ).sort((a, b) => b[1] - a[1]);
+
+  const publishedGames = games.filter((g) => g.status === 'published');
+  const thinDescCount = publishedGames.filter(
+    (g) => String(g.description || '').trim().split(/\s+/).filter(Boolean).length < 25
+  ).length;
+  const hasDomain = Boolean(siteSettings.site_url) && !/localhost|127\.0\.0\.1|duckdns\.org/i.test(siteSettings.site_url);
+  const hasGa4 = /^(G|GT|GTM)-[A-Z0-9]+$/i.test((siteSettings.ga_measurement_id || '').trim());
+  const hasClarity = /^[a-z0-9]{6,24}$/i.test((siteSettings.clarity_project_id || '').trim());
+  const hasAdsensePub = /^ca-pub-\d{10,}$/i.test((siteSettings.adsense_client_id || '').trim());
+
+  const readinessChecks = [
+    {
+      label: `15+ Published Games (${publishedCount} live)`,
+      ok: publishedCount >= 15,
+      action: () => navigate('/games'),
+      actionLabel: 'Manage',
+    },
+    {
+      label: thinDescCount === 0 ? 'All live games have helpful descriptions' : `${thinDescCount} live game(s) have short descriptions`,
+      ok: publishedCount > 0 && thinDescCount === 0,
+      action: () => navigate('/games'),
+      actionLabel: 'Edit',
+    },
+    {
+      label: `Zero Open Health Issues (${openIssuesCount} open)`,
+      ok: openIssuesCount === 0,
+      action: () => navigate('/issues'),
+      actionLabel: 'Fix',
+    },
+    {
+      label: 'Trust Pages (/about, /contact, /privacy-policy, /terms, /dmca)',
+      ok: true,
+    },
+    {
+      label: hasDomain ? `Custom Domain (${siteSettings.site_url})` : 'Set custom .com domain in Settings',
+      ok: hasDomain,
+      action: () => navigate('/settings'),
+      actionLabel: 'Set',
+    },
+    {
+      label: hasGa4 ? `Google Tag / GA4 Active (${siteSettings.ga_measurement_id})` : 'Add Google Analytics 4 (G-...) or GTM ID',
+      ok: hasGa4,
+      action: () => navigate('/settings'),
+      actionLabel: 'Add',
+    },
+    {
+      label: hasClarity ? `Microsoft Clarity Active (${siteSettings.clarity_project_id})` : 'Add Microsoft Clarity Project ID (Settings)',
+      ok: hasClarity,
+      action: () => navigate('/settings'),
+      actionLabel: 'Add',
+    },
+    {
+      label: hasAdsensePub ? 'AdSense Publisher ID & /ads.txt Ready' : 'Add AdSense Publisher ID (ca-pub-...)',
+      ok: hasAdsensePub,
+      action: () => navigate('/settings'),
+      actionLabel: 'Add',
+    },
+  ];
+  const readinessScore = Math.round(
+    (readinessChecks.filter((c) => c.ok).length / readinessChecks.length) * 100
+  );
 
   return (
     <div>
@@ -144,6 +220,45 @@ const DashboardPage = () => {
       </Row>
 
       {/* Analytics Row */}
+      <Row className="g-3 mb-4">
+        <Col xs={12}>
+          <Card className="border-0 shadow-sm p-3">
+            <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+              <div>
+                <h5 className="fw-bold mb-0">Google AdSense &amp; Growth Readiness</h5>
+                <small className="text-muted">Live compliance check for first-submission approval on {siteSettings.site_url || 'oggamz.com'}</small>
+              </div>
+              <Badge bg={readinessScore >= 85 ? 'success' : readinessScore >= 55 ? 'warning' : 'secondary'} text={readinessScore >= 55 && readinessScore < 85 ? 'dark' : undefined} className="px-3 py-2 fs-6">
+                {readinessScore}% Ready
+              </Badge>
+            </div>
+            <ProgressBar
+              now={readinessScore}
+              variant={readinessScore >= 85 ? 'success' : readinessScore >= 55 ? 'warning' : 'primary'}
+              className="mb-3"
+              style={{ height: '8px' }}
+            />
+            <Row className="g-2">
+              {readinessChecks.map((chk, idx) => (
+                <Col key={idx} md={6} xl={4}>
+                  <div className={`p-2 px-3 rounded border d-flex justify-content-between align-items-center gap-2 ${chk.ok ? 'bg-success bg-opacity-10 border-success-subtle' : 'bg-light'}`}>
+                    <span className="small fw-medium text-truncate" title={chk.label}>
+                      {chk.ok ? '✓ ' : '○ '}
+                      {chk.label}
+                    </span>
+                    {!chk.ok && chk.action && (
+                      <Button size="sm" variant="outline-primary" className="py-0 px-2 flex-shrink-0" style={{ fontSize: '11px' }} onClick={chk.action}>
+                        {chk.actionLabel}
+                      </Button>
+                    )}
+                  </div>
+                </Col>
+              ))}
+            </Row>
+          </Card>
+        </Col>
+      </Row>
+
       <Row className="g-3">
         <Col lg={7}>
           <Card className="border-0 shadow-sm p-3 h-100">

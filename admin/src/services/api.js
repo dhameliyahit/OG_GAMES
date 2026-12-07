@@ -52,6 +52,11 @@ export const verifyAdminToken = async () => {
   return res.data;
 };
 
+export const changeAdminPassword = async (data) => {
+  const res = await api.post('/auth/change-password', data);
+  return res.data;
+};
+
 export const getCategories = async () => {
   const res = await api.get('/categories');
   return res.data.categories || [];
@@ -126,6 +131,26 @@ export const suggestCategories = async (data) => {
   return res.data;
 };
 
+export const suggestSeoContent = async (data) => {
+  const res = await api.post('/games/seo-suggest', data);
+  return res.data;
+};
+
+export const upgradeGameSeo = async (id) => {
+  const res = await api.post(`/games/${id}/seo-upgrade`);
+  return res.data;
+};
+
+export const upgradeAllGamesSeo = async (overwrite = false) => {
+  const res = await api.post('/games/seo-upgrade-all', { overwrite });
+  return res.data;
+};
+
+export const bulkGamesAction = async (ids, action, extra = {}) => {
+  const res = await api.post('/games/bulk', { ids, action, ...extra });
+  return res.data;
+};
+
 export const deleteGame = async (id) => {
   const res = await api.delete(`/games/${id}`);
   return res.data;
@@ -161,6 +186,21 @@ export const getSiteSettings = async () => {
 
 export const updateSiteSettings = async (settings) => {
   const res = await api.put('/settings', settings);
+  return res.data;
+};
+
+export const getContactMessages = async () => {
+  const res = await api.get('/contact');
+  return res.data;
+};
+
+export const updateContactStatus = async (id, status) => {
+  const res = await api.patch(`/contact/${id}`, { status });
+  return res.data;
+};
+
+export const deleteContactMessage = async (id) => {
+  const res = await api.delete(`/contact/${id}`);
   return res.data;
 };
 

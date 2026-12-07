@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Form, Button, Row, Col, Badge } from 'react-bootstrap';
 import { BsPlusLg, BsTagFill, BsTrash, BsShieldCheck, BsMagic } from 'react-icons/bs';
-import { suggestCategories } from '../services/api';
+import { suggestCategories, suggestSeoContent } from '../services/api';
 
 const CONTROL_PRESETS = {
   wasd: [
@@ -40,6 +40,34 @@ const GameFormFields = ({
   existingThumbnailUrl = '',
 }) => {
   const [matchingCats, setMatchingCats] = useState(false);
+  const [generatingSeo, setGeneratingSeo] = useState(false);
+
+  const descWordCount = String(form.description || '').trim().split(/\s+/).filter(Boolean).length;
+
+  const handleGenerateSeoContent = async () => {
+    try {
+      setGeneratingSeo(true);
+      const res = await suggestSeoContent(form);
+      if (res?.success) {
+        setForm((prev) => ({
+          ...prev,
+          title: res.suggestedTitle || prev.title,
+          description: res.suggestedDescription || prev.description,
+          tags: res.suggestedTags || prev.tags,
+          categoryIds:
+            prev.categoryIds?.length > 0
+              ? prev.categoryIds
+              : (res.matchedCategoryIds || []),
+          controls:
+            prev.controls?.length > 0
+              ? prev.controls
+              : (res.suggestedControls || []),
+        }));
+      }
+    } finally {
+      setGeneratingSeo(false);
+    }
+  };
 
   const handleAutoMatchCategories = async () => {
     try {
@@ -211,11 +239,36 @@ const GameFormFields = ({
       </Form.Group>
 
       <Form.Group className="mb-3">
-        <Form.Label className="fw-semibold">About / Description</Form.Label>
+        <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-1">
+          <Form.Label className="fw-semibold mb-0">
+            About / Description
+            <Badge
+              bg={descWordCount >= 150 ? 'success' : descWordCount >= 60 ? 'warning' : 'secondary'}
+              text={descWordCount >= 60 && descWordCount < 150 ? 'dark' : undefined}
+              className="ms-2 fw-normal"
+              style={{ fontSize: '11px' }}
+            >
+              {descWordCount} words {descWordCount >= 150 ? '✓ SEO Optimal (150+)' : '(Target 150–200w)'}
+            </Badge>
+          </Form.Label>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline-primary"
+            className="py-0 px-2"
+            style={{ fontSize: '12px' }}
+            disabled={generatingSeo || !form.title?.trim()}
+            onClick={handleGenerateSeoContent}
+            title="Auto-suggest clean title, 150–200 word ranking description, SEO tags, categories & starter controls"
+          >
+            <BsMagic className="me-1" />
+            {generatingSeo ? 'Generating...' : 'Auto-Generate 150–200w SEO'}
+          </Button>
+        </div>
         <Form.Control
           as="textarea"
-          rows={3}
-          placeholder="Describe gameplay, objectives, and features shown on the Game Detail page..."
+          rows={5}
+          placeholder="Describe gameplay, objectives, controls tips, and features shown on the Game Detail page..."
           value={form.description}
           onChange={(e) => updateField('description', e.target.value)}
         />

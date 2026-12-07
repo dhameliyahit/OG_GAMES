@@ -58,7 +58,7 @@ const updatedLabel = game.updated_at
     {categories.length > 0 && (
       <>
         <span class="crumb-sep">&gt;</span>
-        <a href={`/?category=${encodeURIComponent(primaryCatSlug)}`} class="crumb-link">{primaryCat}</a>
+        <a href={`/category/${encodeURIComponent(primaryCatSlug)}`} class="crumb-link">{primaryCat}</a>
       </>
     )}
     <span class="crumb-sep">&gt;</span>
@@ -151,7 +151,7 @@ const updatedLabel = game.updated_at
     <div class="cg-tags-pills-row">
       {categories.map((cat, idx) => (
         <a
-          href={`/?category=${encodeURIComponent(categorySlugs[idx] || cat.toLowerCase())}`}
+          href={`/category/${encodeURIComponent(categorySlugs[idx] || cat.toLowerCase())}`}
           class="cg-tag-chip cg-cat-chip"
         >
           <span>{cat}</span>
@@ -189,6 +189,36 @@ const updatedLabel = game.updated_at
         </div>
       </div>
     )}
+
+    <div class="cg-sub-block">
+      <h3 class="cg-sub-title">How to Play &amp; Compatibility</h3>
+      <p class="cg-prose-p">
+        Launch <strong>{game.title}</strong> directly in your browser with zero downloads required. Press{' '}
+        <strong>F</strong> or click the fullscreen toggle in the player bar for an immersive view, use the
+        mute button anytime to pause sound, or bookmark the game into your Saved Drawer to pick up right where
+        you left off on {game.platforms || 'Desktop and Mobile'}.
+      </p>
+    </div>
+
+    <div class="cg-sub-block">
+      <h3 class="cg-sub-title">{game.title} Quick FAQ</h3>
+      <div class="cg-faq-list">
+        <p class="cg-prose-p">
+          <strong>Can I play {game.title} for free without downloading?</strong> Yes — {game.title} is an
+          instant HTML5 browser game ({game.game_engine || 'HTML5 / WebGL'}) playable online for free on{' '}
+          {game.platforms || 'desktop, tablet, and mobile browsers'}.
+        </p>
+        <p class="cg-prose-p">
+          <strong>Who created {game.title}?</strong> {game.title} is developed by{' '}
+          <strong>{game.developer || 'independent web game creators'}</strong> and listed under{' '}
+          {categories.length > 0 ? categories.join(', ') : 'Browser Games'}.
+        </p>
+        <p class="cg-prose-p">
+          <strong>Game not loading or controls stuck?</strong> Click the Restart button in the player bar below
+          the stage or contact us via our <a href="/contact" style="color:#a99aff;">Contact &amp; Support</a> page.
+        </p>
+      </div>
+    </div>
   </div>
 </section>
 

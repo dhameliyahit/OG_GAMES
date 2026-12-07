@@ -238,6 +238,7 @@ const formatCount = (n?: number) => {
     if (slug && !sessionStorage.getItem(`og-played-${slug}`)) {
       sessionStorage.setItem(`og-played-${slug}`, '1');
       fetch(`${apiBase}/games/${encodeURIComponent(slug)}/play`, { method: 'POST' }).catch(() => {});
+      (window as any).ogTrack?.('game_play', { game_slug: slug, game_title: title, category });
     }
 
     // Action handlers
@@ -283,6 +284,7 @@ const formatCount = (n?: number) => {
           }
 
           renderButtons(animDir);
+          (window as any).ogTrack?.('game_reaction', { reaction: apiAction, game_slug: slug, game_title: title });
 
           try {
             const res = await fetch(`${apiBase}/games/${encodeURIComponent(slug)}/react`, {
@@ -308,6 +310,7 @@ const formatCount = (n?: number) => {
           localStorage.setItem('og-saved-games', JSON.stringify(list));
           renderButtons();
           window.dispatchEvent(new CustomEvent('saved-games-updated'));
+          (window as any).ogTrack?.('game_save', { game_slug: slug, game_title: title });
         } else if (action === 'share') {
           try {
             if (navigator.share) {

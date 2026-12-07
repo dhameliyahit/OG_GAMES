@@ -44,12 +44,16 @@ export interface SiteSettings {
   site_name: string;
   tagline: string;
   site_url: string;
+  contact_email?: string;
   meta_title: string;
   meta_description: string;
   ga_measurement_id: string;
+  clarity_project_id?: string;
   adsense_client_id: string;
   adsense_slot_id: string;
   adsense_enabled: string;
+  adsense_verification_meta?: string;
+  custom_ads_txt?: string;
   show_category_bar: string;
   show_play_next: string;
   auto_healer_enabled: string;

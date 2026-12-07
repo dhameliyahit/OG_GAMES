@@ -6,16 +6,19 @@ interface Props {
   format?: 'horizontal' | 'rectangle' | 'leaderboard';
 }
 
-const { slotId = 'default-ad', format = 'horizontal' } = Astro.props;
+const { slotId = '', format = 'horizontal' } = Astro.props;
 const settings = await fetchSiteSettings();
 
 const adsenseEnabled = settings.adsense_enabled === 'true';
-const clientId = settings.adsense_client_id?.trim();
-const configuredSlot = settings.adsense_slot_id?.trim() || slotId;
+const clientId = (settings.adsense_client_id || '').trim();
+const configuredSlot = (settings.adsense_slot_id || slotId || '').trim();
+const isValidClient = /^ca-pub-\d{10,}$/i.test(clientId);
+const isValidNumericSlot = /^\d{6,}$/.test(configuredSlot);
 ---
 
-{adsenseEnabled && clientId ? (
-  <div class={`ad-placement-box ad-${format}`}>
+{adsenseEnabled && isValidClient && isValidNumericSlot ? (
+  <div class={`ad-placement-box ad-${format}`} aria-label="Advertisement">
+    <span class="ad-disclosure">Advertisement</span>
     <ins
       class="adsbygoogle"
       style="display:block;width:100%;"
@@ -34,11 +37,21 @@ const configuredSlot = settings.adsense_slot_id?.trim() || slotId;
     border: 1px solid rgba(255, 255, 255, 0.06);
     border-radius: 12px;
     display: flex;
+    flex-direction: column;
     align-items: center;
     justify-content: center;
     text-align: center;
     overflow: hidden;
-    margin: 18px 0;
+    margin: 22px 0;
+    padding: 8px;
+  }
+
+  .ad-disclosure {
+    font-size: 0.66rem;
+    text-transform: uppercase;
+    letter-spacing: 0.7px;
+    color: #7c8298;
+    margin-bottom: 6px;
   }
 
   .ad-horizontal {

@@ -26,7 +26,11 @@ const relatedGames = showPlayNext ? await fetchRelatedGames(game.slug, 20) : [];
 const siteUrl = (settings.site_url || Astro.url.origin).replace(/\/+$/, '');
 const canonicalUrl = `${siteUrl}/game/${game.slug}`;
 const primaryCat = game.category_names ? game.category_names.split(',')[0].trim() : 'Browser Game';
-const keywords = [game.title, game.category_names, game.tags, 'free online game', 'html5 game']
+const primaryCatSlug = game.category_slugs
+  ? game.category_slugs.split(',')[0].trim()
+  : primaryCat.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+const hasRichEditorialContent = String(game.description || '').trim().split(/\s+/).filter(Boolean).length >= 25;
+const keywords = [game.title, game.category_names, game.tags, 'free online game', 'og games', 'og gamz', 'html5 game']
   .filter(Boolean)
   .join(', ');
 
@@ -36,7 +40,7 @@ const structuredData = [
     name: game.title,
     url: canonicalUrl,
     description: game.description || `Play ${game.title} free online in your browser.`,
-    image: game.thumbnail ? `${siteUrl}${game.thumbnail}` : undefined,
+    image: game.thumbnail ? (game.thumbnail.startsWith('http') ? game.thumbnail : `${siteUrl}${game.thumbnail}`) : undefined,
     genre: primaryCat,
     gamePlatform: game.platforms || 'Web Browser',
     applicationCategory: 'Game',
@@ -52,7 +56,7 @@ const structuredData = [
     '@type': 'BreadcrumbList',
     itemListElement: [
       { '@type': 'ListItem', position: 1, name: 'Games', item: `${siteUrl}/` },
-      { '@type': 'ListItem', position: 2, name: primaryCat, item: `${siteUrl}/?category=${encodeURIComponent(primaryCat.toLowerCase())}` },
+      { '@type': 'ListItem', position: 2, name: primaryCat, item: `${siteUrl}/category/${encodeURIComponent(primaryCatSlug)}` },
       { '@type': 'ListItem', position: 3, name: game.title, item: canonicalUrl },
     ],
   },
@@ -72,11 +76,13 @@ const structuredData = [
     <main class="cg-main-column">
       <GamePlayer game={game} />
 
-      <div class="cg-ad-wrapper">
-        <AdBanner format="horizontal" slotId="game-player-bottom" />
-      </div>
-
       <GameInfo game={game} />
+
+      {settings.adsense_enabled === 'true' && hasRichEditorialContent && (
+        <div class="cg-ad-wrapper">
+          <AdBanner format="horizontal" />
+        </div>
+      )}
     </main>
 
     {showPlayNext && (

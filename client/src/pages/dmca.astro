@@ -1,0 +1,70 @@
+---
+import Layout from '../layouts/Layout.astro';
+import { fetchSiteSettings } from '../services/gameService';
+
+const settings = await fetchSiteSettings();
+const siteName = settings.site_name || 'OG Gamz';
+const siteUrl = (settings.site_url || 'https://oggamz.com').replace(/\/+$/, '');
+const contactEmail = settings.contact_email || 'support@oggamz.com';
+const canonicalUrl = `${siteUrl}/dmca`;
+---
+
+<Layout
+  title={`DMCA & Copyright Policy - ${siteName}`}
+  description={`Copyright and DMCA takedown request process for ${siteName} (${siteUrl}).`}
+  canonicalUrl={canonicalUrl}
+>
+  <article class="policy-page-card">
+    <nav class="policy-crumb" aria-label="Breadcrumb">
+      <a href="/">Home</a> <span>&gt;</span> <span>DMCA &amp; Copyright Policy</span>
+    </nav>
+
+    <h1>DMCA &amp; Copyright Policy</h1>
+    <p class="policy-updated">Intellectual Property Compliance &middot; <strong>{siteUrl}</strong></p>
+
+    <p>
+      <strong>{siteName}</strong> respects the intellectual property rights of independent game developers,
+      studios, and content creators. If you believe that any game, thumbnail, or description listed on
+      <strong>{siteUrl}</strong> infringes your copyright or appears without proper license, we will respond
+      promptly to valid takedown notices.
+    </p>
+
+    <h2>How to Submit a Takedown Request</h2>
+    <p>Please send a written notice including:</p>
+    <ul>
+      <li>The exact URL(s) on {siteUrl} where the material appears.</li>
+      <li>Identification of the copyrighted work or game title you own or represent.</li>
+      <li>Your full name, organization (if applicable), and a valid reply email address.</li>
+      <li>A statement in good faith that the disputed use is not authorized by the copyright owner.</li>
+    </ul>
+
+    <h2>Submit via Email or Contact Form</h2>
+    <p>
+      Send notices to <a href={`mailto:${contactEmail}`}>{contactEmail}</a> with subject line
+      <code>DMCA Takedown Request</code> or submit directly via our <a href="/contact">Contact Form</a>.
+      Verified requests are typically processed within 24&ndash;48 hours.
+    </p>
+  </article>
+</Layout>
+
+<style>
+  .policy-page-card {
+    max-width: 880px;
+    margin: 12px auto 48px;
+    background: #141622;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 16px;
+    padding: 32px 30px;
+    color: #cbd2e6;
+    line-height: 1.72;
+  }
+  .policy-crumb { font-size: 0.8rem; color: #8b92a8; margin-bottom: 14px; display: flex; gap: 8px; }
+  .policy-crumb a { color: #a99aff; text-decoration: none; }
+  h1 { color: #fff; font-size: 1.9rem; margin: 0 0 6px; }
+  .policy-updated { font-size: 0.82rem; color: #8b92a8; margin: 0 0 22px; padding-bottom: 14px; border-bottom: 1px solid rgba(255,255,255,0.07); }
+  h2 { color: #fff; font-size: 1.18rem; margin: 26px 0 10px; }
+  ul { padding-left: 20px; }
+  li { margin-bottom: 8px; }
+  a { color: #a99aff; }
+  @media (max-width: 640px) { .policy-page-card { padding: 22px 18px; } }
+</style>

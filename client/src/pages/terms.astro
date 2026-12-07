@@ -1,0 +1,88 @@
+---
+import Layout from '../layouts/Layout.astro';
+import { fetchSiteSettings } from '../services/gameService';
+
+const settings = await fetchSiteSettings();
+const siteName = settings.site_name || 'OG Gamz';
+const siteUrl = (settings.site_url || 'https://oggamz.com').replace(/\/+$/, '');
+const contactEmail = settings.contact_email || 'support@oggamz.com';
+const canonicalUrl = `${siteUrl}/terms`;
+---
+
+<Layout
+  title={`Terms of Service - ${siteName}`}
+  description={`Terms of Service and acceptable usage guidelines for playing browser games on ${siteName} (${siteUrl}).`}
+  canonicalUrl={canonicalUrl}
+>
+  <article class="policy-page-card">
+    <nav class="policy-crumb" aria-label="Breadcrumb">
+      <a href="/">Home</a> <span>&gt;</span> <span>Terms of Service</span>
+    </nav>
+
+    <h1>Terms of Service</h1>
+    <p class="policy-updated">Effective Date: December 2026 &middot; Website: <strong>{siteUrl}</strong></p>
+
+    <p>
+      By accessing or using <strong>{siteName}</strong> ({siteUrl}), you agree to be bound by these Terms of
+      Service and all applicable laws. If you do not agree with any part of these terms, please discontinue
+      use of the website.
+    </p>
+
+    <h2>1. Free Browser Gaming Access</h2>
+    <p>
+      {siteName} provides curated HTML5, Canvas, and WebGL browser games for personal, non-commercial
+      entertainment. No user account registration or software download is required to play games listed on
+      the platform.
+    </p>
+
+    <h2>2. Acceptable Use</h2>
+    <ul>
+      <li>You agree not to scrape, mirror, automate bulk traffic, or disrupt website infrastructure.</li>
+      <li>You must not bypass technical safeguards, manipulate engagement counters, or upload malicious payloads.</li>
+      <li>You agree not to copy or redistribute site branding, editorial game guides, or curated layouts without authorization.</li>
+    </ul>
+
+    <h2>3. Intellectual Property &amp; Developer Attribution</h2>
+    <p>
+      All original editorial descriptions, metadata, site design, and curation tools belong to {siteName}.
+      Individual game titles, artwork, and trademarks belong to their respective developers and publishers,
+      who are credited on each game's information page. If you are a copyright owner and wish to request removal
+      or attribution updates, please visit our <a href="/dmca">DMCA &amp; Copyright Policy</a>.
+    </p>
+
+    <h2>4. Disclaimer &amp; Limitation of Liability</h2>
+    <p>
+      All games and website content are provided on an "as-is" and "as-available" basis without warranties of
+      any kind. {siteName} is not responsible for interruptions caused by third-party networks or incompatible
+      device hardware.
+    </p>
+
+    <h2>5. Changes to Terms &amp; Contact</h2>
+    <p>
+      We may update these Terms of Service periodically to reflect site updates or legal requirements. For
+      questions, contact <a href={`mailto:${contactEmail}`}>{contactEmail}</a> or visit <a href="/contact">Contact Us</a>.
+    </p>
+  </article>
+</Layout>
+
+<style>
+  .policy-page-card {
+    max-width: 880px;
+    margin: 12px auto 48px;
+    background: #141622;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 16px;
+    padding: 32px 30px;
+    color: #cbd2e6;
+    line-height: 1.72;
+  }
+  .policy-crumb { font-size: 0.8rem; color: #8b92a8; margin-bottom: 14px; display: flex; gap: 8px; }
+  .policy-crumb a { color: #a99aff; text-decoration: none; }
+  h1 { color: #fff; font-size: 1.9rem; margin: 0 0 6px; }
+  .policy-updated { font-size: 0.82rem; color: #8b92a8; margin: 0 0 22px; padding-bottom: 14px; border-bottom: 1px solid rgba(255,255,255,0.07); }
+  h2 { color: #fff; font-size: 1.18rem; margin: 26px 0 10px; }
+  ul { padding-left: 20px; }
+  li { margin-bottom: 8px; }
+  a { color: #a99aff; }
+  @media (max-width: 640px) { .policy-page-card { padding: 22px 18px; } }
+</style>

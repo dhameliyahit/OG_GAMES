@@ -35,8 +35,8 @@ const LoginPage = () => {
     <Container className="d-flex justify-content-center align-items-center min-vh-100 bg-light">
       <Card style={{ width: '400px', maxWidth: '94vw' }} className="p-4 shadow-sm border-0">
         <div className="text-center mb-4">
-          <h4 className="fw-bold mb-1">OG Games Admin</h4>
-          <p className="text-muted small mb-0">Sign in to manage games, sources &amp; settings</p>
+          <h4 className="fw-bold mb-1">OG Gamz Admin</h4>
+          <p className="text-muted small mb-0">Sign in to manage games, sources, analytics &amp; AdSense</p>
         </div>
 
         {error && <Alert variant="danger" className="py-2 small">{error}</Alert>}
@@ -46,7 +46,7 @@ const LoginPage = () => {
             <Form.Label className="small fw-semibold">Email</Form.Label>
             <Form.Control
               type="email"
-              placeholder="admin@gmail.com"
+              placeholder="Enter admin email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               autoComplete="username"
@@ -74,10 +74,6 @@ const LoginPage = () => {
             )}
           </Button>
         </Form>
-
-        <div className="mt-3 pt-3 border-top text-center text-muted" style={{ fontSize: '12px' }}>
-          Default Admin: <code>admin@gmail.com</code> / <code>123456</code>
-        </div>
       </Card>
     </Container>
   );

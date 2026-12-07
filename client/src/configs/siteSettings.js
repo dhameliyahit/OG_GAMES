@@ -1,6 +1,6 @@
 const SITE_SETTING = {
-  siteTitle: "OG Games",
-  tagline: "Play Free Web Games",
+  siteTitle: "OG Gamz",
+  tagline: "Play Free Browser Games",
   colors: {
     bg: "#0F1117",
     cardBg: "#171923",
