@@ -146,21 +146,31 @@ db.exec(`
   WHERE source_provider IS NULL OR TRIM(source_provider) = '';
 `);
 
-// Seed base categories only when categories table is empty
+// Seed base categories only when categories table is empty, plus ensure high-demand keyword hubs exist
+const insertCat = db.prepare('INSERT OR IGNORE INTO categories (name, slug, icon, description) VALUES (?, ?, ?, ?)');
 const { count } = db.prepare('SELECT COUNT(*) as count FROM categories').get();
 if (count === 0) {
-  const insertCat = db.prepare('INSERT INTO categories (name, slug, icon, description) VALUES (?, ?, ?, ?)');
   const baseCats = [
-    ['Action', 'action', 'bi-lightning', 'Fast-paced action and combat games'],
-    ['Racing', 'racing', 'bi-car-front', 'High speed car and motorcycle racing'],
-    ['Puzzle', 'puzzle', 'bi-puzzle', 'Brain teasers, matching, and logic games'],
-    ['Arcade', 'arcade', 'bi-joystick', 'Classic retro and casual arcade games'],
-    ['Shooter', 'shooter', 'bi-crosshair', 'FPS, battle royale and target shooting'],
-    ['Adventure', 'adventure', 'bi-compass', 'Exploration, story, and roleplay games']
+    ['Action', 'action', 'bi-lightning', 'Fast-paced action, combat, and survival browser games'],
+    ['Racing', 'racing', 'bi-car-front', 'High-speed racing, drifting, and track championship games'],
+    ['Puzzle', 'puzzle', 'bi-puzzle', 'Brain teasers, logic challenges, and matching games'],
+    ['Arcade', 'arcade', 'bi-joystick', 'Classic retro, endless runner, and instant arcade hits'],
+    ['Shooter', 'shooter', 'bi-crosshair', 'FPS, sniper, and tactical online shooting games'],
+    ['Adventure', 'adventure', 'bi-compass', 'Exploration, quest, and story-driven HTML5 games'],
   ];
   for (const cat of baseCats) {
     insertCat.run(...cat);
   }
+}
+
+const highTrafficCats = [
+  ['Car Games', 'car-games', 'bi-car-front-fill', 'Play free online car games, drifting, street racing, and parking simulators on OG Gamz'],
+  ['Bus Games', 'bus-games', 'bi-bus-front', 'Drive city coaches, highway transit buses, and realistic parking routes in free online bus games'],
+  ['Multiplayer', 'multiplayer', 'bi-people', 'Play live multiplayer, .io arena, and 2-player online games directly in your browser'],
+  ['Sports', 'sports', 'bi-trophy', 'Soccer, basketball, cricket, and arcade sports browser games with zero downloads'],
+];
+for (const cat of highTrafficCats) {
+  insertCat.run(...cat);
 }
 
 // Seed default site settings if missing
@@ -169,8 +179,8 @@ const defaultSettings = {
   tagline: 'Play Free Online Browser Games',
   site_url: 'https://oggamz.com',
   contact_email: 'support@oggamz.com',
-  meta_title: 'OG Gamz - Free Online Browser Games',
-  meta_description: 'Play curated instant HTML5 & WebGL browser games for free on desktop and mobile at OG Gamz (oggamz.com). No downloads or installs required.',
+  meta_title: 'OG Gamz - Free Online Games, Car Games, Bus Games & OG Games',
+  meta_description: 'Play free online games, online car games, bus games, and OG games instantly at OG Gamz (oggamz.com). No downloads required.',
   ga_measurement_id: '',
   clarity_project_id: '',
   adsense_client_id: '',
@@ -191,6 +201,7 @@ for (const [k, v] of Object.entries(defaultSettings)) {
 // Safely upgrade legacy placeholder defaults to oggamz.com if admin has not customized them
 db.prepare("UPDATE site_settings SET value = 'OG Gamz' WHERE key = 'site_name' AND value = 'OG Games'").run();
 db.prepare("UPDATE site_settings SET value = 'https://oggamz.com' WHERE key = 'site_url' AND value = 'https://oggames.duckdns.org'").run();
-db.prepare("UPDATE site_settings SET value = 'OG Gamz - Free Online Browser Games' WHERE key = 'meta_title' AND value = 'OG Games - Free Online Browser Games'").run();
+db.prepare("UPDATE site_settings SET value = 'OG Gamz - Free Online Games, Car Games, Bus Games & OG Games' WHERE key = 'meta_title' AND value IN ('OG Games - Free Online Browser Games', 'OG Gamz - Free Online Browser Games', 'OG Gamz (oggamz.com) - Free Online Games, Car Games & Bus Games')").run();
+db.prepare("UPDATE site_settings SET value = 'Play free online games, online car games, bus games, and OG games instantly at OG Gamz (oggamz.com). No downloads required.' WHERE key = 'meta_description' AND value IN ('Play instant HTML5 & WebGL browser games for free on desktop and mobile. No downloads required.', 'Play curated instant HTML5 & WebGL browser games for free on desktop and mobile at OG Gamz (oggamz.com). No downloads or installs required.', 'Play free online games on OG Gamz (oggamz.com)! Instant HTML5 & WebGL car games, bus games, racing, multiplayer, and arcade hits with no downloads.')").run();
 
 export default db;

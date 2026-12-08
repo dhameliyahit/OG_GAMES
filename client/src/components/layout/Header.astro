@@ -908,6 +908,16 @@ const assetOrigin = import.meta.env.DEV ? 'http://localhost:7000' : '';
     }
   };
 
+  const SEARCH_STOP = new Set(['og', 'oggamz', 'gamz', 'oggames', 'game', 'games', 'online', 'free', 'play', 'browser', 'web', 'best', 'new']);
+  const SEARCH_SYNONYMS: Record<string, string[]> = {
+    car: ['car', 'cars', 'racing', 'driving', 'drift', 'highway', 'auto', 'taxi'],
+    bus: ['bus', 'coach', 'transit', 'driving', 'simulator', 'parking'],
+    racing: ['racing', 'race', 'car', 'drift', 'speed', 'moto', 'bike'],
+    shoot: ['shoot', 'shooter', 'fps', 'gun', 'sniper', 'war', 'combat'],
+    puzzle: ['puzzle', 'brain', 'logic', 'match', 'maze', 'chess'],
+    multiplayer: ['multiplayer', 'pvp', 'coop', '2-player', 'io', 'arena'],
+  };
+
   const renderSuggestions = (query: string) => {
     if (!suggestBox) return;
     const q = query.trim().toLowerCase();
@@ -917,18 +927,31 @@ const assetOrigin = import.meta.env.DEV ? 'http://localhost:7000' : '';
       return;
     }
 
-    const matchedCats = cache.categories
-      .filter((c) => c.name.toLowerCase().includes(q) || c.slug.toLowerCase().includes(q))
-      .slice(0, 5);
+    const rawTokens = q.replace(/[^a-z0-9]+/g, ' ').split(/\s+/).filter((w) => w.length >= 2);
+    const intentTokens = rawTokens.filter((w) => !SEARCH_STOP.has(w));
+    const expandedTerms = intentTokens.flatMap((tok) => {
+      const base = tok.length > 3 && tok.endsWith('s') ? tok.slice(0, -1) : tok;
+      const syns = SEARCH_SYNONYMS[base] || SEARCH_SYNONYMS[tok] || [];
+      return [...new Set([tok, base, `${base}s`, ...syns])];
+    });
 
-    const matchedGames = cache.games
-      .filter(
-        (g) =>
-          g.title.toLowerCase().includes(q) ||
-          (g.category_names || '').toLowerCase().includes(q) ||
-          (g.tags || '').toLowerCase().includes(q)
-      )
-      .slice(0, 7);
+    const isBroadCatalog = intentTokens.length === 0;
+
+    const matchedCats = (isBroadCatalog
+      ? cache.categories
+      : cache.categories.filter((c) => {
+          const hay = `${c.name} ${c.slug} ${c.description || ''}`.toLowerCase();
+          return hay.includes(q) || expandedTerms.some((t) => hay.includes(t));
+        })
+    ).slice(0, 6);
+
+    const matchedGames = (isBroadCatalog
+      ? cache.games
+      : cache.games.filter((g) => {
+          const hay = `${g.title} ${g.category_names || ''} ${g.tags || ''}`.toLowerCase();
+          return hay.includes(q) || expandedTerms.some((t) => hay.includes(t));
+        })
+    ).slice(0, 7);
 
     suggestBox.innerHTML = '';
     activeIdx = -1;

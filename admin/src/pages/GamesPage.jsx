@@ -28,6 +28,9 @@ import {
   BsExclamationTriangleFill,
   BsWrenchAdjustableCircleFill,
   BsMagic,
+  BsHeartFill,
+  BsTagsFill,
+  BsStars,
 } from 'react-icons/bs';
 import {
   getGames,
@@ -64,6 +67,28 @@ const EMPTY_FORM = {
   plays_count: 0,
   likes_count: 0,
   is_featured: false,
+};
+
+const countWords = (text) =>
+  String(text || '')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean).length;
+
+const renderSeoBadge = (game) => {
+  const words = countWords(game.description);
+  if (words >= 130) {
+    return (
+      <Badge bg="success-subtle" text="success" className="border border-success-subtle fw-normal">
+        SEO {words}w
+      </Badge>
+    );
+  }
+  return (
+    <Badge bg="warning" text="dark" title="Description under 130 words — select and run Complete & Improve or SEO Upgrade">
+      Thin {words}w
+    </Badge>
+  );
 };
 
 const parseControls = (raw) => {
@@ -192,6 +217,7 @@ const GamesPage = () => {
   const [filterStatus, setFilterStatus] = useState('all');
   const [filterCategory, setFilterCategory] = useState('all');
   const [filterSource, setFilterSource] = useState('all');
+  const [filterSeo, setFilterSeo] = useState('all');
   const [searchTerm, setSearchTerm] = useState('');
   const [viewMode, setViewMode] = useState('grid'); // 'grid' | 'list'
   const [toastMsg, setToastMsg] = useState(null);
@@ -233,6 +259,7 @@ const GamesPage = () => {
   const [selectedIds, setSelectedIds] = useState([]);
   const [bulkBusy, setBulkBusy] = useState(false);
   const [bulkCategoryId, setBulkCategoryId] = useState('');
+  const [bulkLikesAmount, setBulkLikesAmount] = useState(25);
 
   const handleBatchSeoUpgrade = async () => {
     try {
@@ -345,6 +372,11 @@ const GamesPage = () => {
         const srcLabel = g.source_provider || g.source_type || 'Direct ZIP Upload';
         if (srcLabel !== filterSource) return false;
       }
+      if (filterSeo === 'thin') {
+        if (countWords(g.description) >= 130) return false;
+      } else if (filterSeo === 'ready') {
+        if (countWords(g.description) < 130) return false;
+      }
       if (searchTerm.trim()) {
         const q = searchTerm.toLowerCase();
         const matches =
@@ -358,7 +390,7 @@ const GamesPage = () => {
       }
       return true;
     });
-  }, [games, filterCategory, filterSource, searchTerm]);
+  }, [games, filterCategory, filterSource, filterSeo, searchTerm]);
 
   const isAllFilteredSelected =
     filteredGames.length > 0 && filteredGames.every((g) => selectedIds.includes(g.id));
@@ -672,6 +704,17 @@ const GamesPage = () => {
               ))}
             </Form.Select>
 
+            <Form.Select
+              size="sm"
+              style={{ width: '155px' }}
+              value={filterSeo}
+              onChange={(e) => setFilterSeo(e.target.value)}
+            >
+              <option value="all">All SEO</option>
+              <option value="thin">Thin SEO (&lt;130w)</option>
+              <option value="ready">SEO Ready (130w+)</option>
+            </Form.Select>
+
             {filteredGames.length > 0 && (
               <Form.Check
                 type="checkbox"
@@ -730,6 +773,15 @@ const GamesPage = () => {
             <div className="d-flex flex-wrap align-items-center gap-2">
               <Button
                 size="sm"
+                variant="dark"
+                disabled={bulkBusy}
+                onClick={() => handleBulkAction('complete_improve')}
+                title="Auto-assign best categories, 150–210w SEO, starter likes (if 0), heal & verify"
+              >
+                <BsStars className="me-1 text-warning" /> Complete &amp; Improve
+              </Button>
+              <Button
+                size="sm"
                 variant="success"
                 disabled={bulkBusy}
                 onClick={() => handleBulkAction('publish')}
@@ -743,6 +795,15 @@ const GamesPage = () => {
                 onClick={() => handleBulkAction('testing')}
               >
                 Move to Testing
+              </Button>
+              <Button
+                size="sm"
+                variant="outline-primary"
+                disabled={bulkBusy}
+                onClick={() => handleBulkAction('auto_categorize')}
+                title="Match and attach best categories for selected games"
+              >
+                <BsTagsFill className="me-1" /> Best Categories
               </Button>
               <Button
                 size="sm"
@@ -762,7 +823,29 @@ const GamesPage = () => {
                 <BsWrenchAdjustableCircleFill className="me-1" /> Heal &amp; Verify
               </Button>
 
-              <InputGroup size="sm" style={{ width: '215px' }}>
+              <InputGroup size="sm" style={{ width: '165px' }}>
+                <InputGroup.Text className="bg-white text-danger">
+                  <BsHeartFill size={11} />
+                </InputGroup.Text>
+                <Form.Control
+                  type="number"
+                  min={1}
+                  max={5000}
+                  value={bulkLikesAmount}
+                  onChange={(e) => setBulkLikesAmount(e.target.value)}
+                  disabled={bulkBusy}
+                  aria-label="Likes to add"
+                />
+                <Button
+                  variant="outline-danger"
+                  disabled={bulkBusy}
+                  onClick={() => handleBulkAction('add_likes', { likes_count: Number(bulkLikesAmount) || 25 })}
+                >
+                  + Likes
+                </Button>
+              </InputGroup>
+
+              <InputGroup size="sm" style={{ width: '210px' }}>
                 <Form.Select
                   value={bulkCategoryId}
                   onChange={(e) => setBulkCategoryId(e.target.value)}
@@ -874,6 +957,7 @@ const GamesPage = () => {
                     </small>
 
                     <div className="d-flex flex-wrap gap-1 mb-3">
+                      {renderSeoBadge(game)}
                       {catList.length > 0 ? (
                         catList.slice(0, 3).map((cat, i) => (
                           <Badge key={i} bg="light" text="dark" className="border fw-normal">
@@ -1057,9 +1141,12 @@ const GamesPage = () => {
                         </div>
                       </td>
                       <td>
-                        <small className="text-muted">
-                          {game.plays_count || 0} plays · {game.likes_count || 0} likes
-                        </small>
+                        <div className="d-flex flex-column align-items-start gap-1">
+                          <small className="text-muted">
+                            {game.plays_count || 0} plays · {game.likes_count || 0} likes
+                          </small>
+                          {renderSeoBadge(game)}
+                        </div>
                       </td>
                       <td>
                         <Button

@@ -7,6 +7,18 @@ export const countWords = (text) =>
     .split(/\s+/)
     .filter(Boolean).length;
 
+/**
+ * Compute natural starter likes (18–64) for newly imported or uploaded games.
+ */
+export const getStarterLikesForGame = (title = '', slug = '') => {
+  const seed = `${String(title || '').trim()}:${String(slug || '').trim()}` || 'oggamz-game';
+  let h = 0;
+  for (let i = 0; i < seed.length; i++) {
+    h = ((h << 5) - h + seed.charCodeAt(i)) | 0;
+  }
+  return 18 + (Math.abs(h) % 47);
+};
+
 export const cleanSeoTitle = (rawTitle = '') => {
   return String(rawTitle || '')
     .replace(/\s*[-|–—]\s*(?:Play Free Online|Free Online Game|OnlineGames\.io|GameMonetize|Itch\.io).*$/i, '')
@@ -197,10 +209,11 @@ export const generateSeoGameDraft = (input = {}, dbCategories = null) => {
   const platforms = input.platforms || 'Desktop, Tablet, and Mobile browsers';
 
   const idx = hashIndex(title, 4);
+  const genreLower = genreLabel.toLowerCase();
   const introCore =
     countWords(existingDesc) >= 18
       ? existingDesc
-      : `${devText}${title} is an instant-play free online ${genreLabel.toLowerCase()} game built around ${profile.focus}. Jump straight into the challenge with quick startup and smooth pacing from the first level.`;
+      : `${devText}${title} is an instant-play free online ${genreLower} game you can launch directly in your web browser with ${profile.focus}. Jump straight into the action with quick startup, smooth pacing, and classic og games style arcade flow from the very first stage.`;
 
   const p1 =
     countWords(existingDesc) >= 18
@@ -226,15 +239,16 @@ export const generateSeoGameDraft = (input = {}, dbCategories = null) => {
     noteStep += 1;
   }
 
-  // Build rich clean SEO tag list (10-12 unique tags max)
+  // Build rich clean SEO tag list (10-12 unique tags max targeting high-volume & related queries)
   const mergedTags = [
     ...new Set([
       ...existingTags,
       ...finalCatNames.map((n) => n.toLowerCase()),
       ...profile.tags,
-      'browser game',
+      'online games',
       'free online game',
-      'no download',
+      'browser game',
+      'og games',
     ]),
   ]
     .filter((t) => t && t.length >= 2 && t !== 'blog' && t !== 'free')
@@ -248,6 +262,6 @@ export const generateSeoGameDraft = (input = {}, dbCategories = null) => {
     suggestedControls: controlsArr,
     matchedCategoryIds: finalCatIds,
     matchedCategoryNames: finalCatNames,
-    seoHeadlinePreview: `${title} - Play Free Online | OG Gamz`,
+    seoHeadlinePreview: `${title} - Play Free Online Game | OG Gamz`,
   };
 };

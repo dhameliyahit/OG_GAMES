@@ -46,33 +46,69 @@ if (searchParam.trim()) {
 const siteUrl = (settings.site_url || Astro.url.origin).replace(/\/+$/, '');
 const siteName = settings.site_name || 'OG Gamz';
 const pageTitle = activeCategoryObj
-  ? `Free ${activeCategoryObj.name} Games Online | ${siteName}`
-  : (settings.meta_title || `${siteName} - Play Free Online Games, Car Games & Browser Games`);
+  ? `Free Online ${activeCategoryObj.name} Games | ${siteName}`
+  : (settings.meta_title || `${siteName} - Free Online Games, Car Games, Bus Games & OG Games`);
 
 const pageDesc = activeCategoryObj?.description || settings.meta_description;
 const seoKeywords = [
-  'og gamz',
   'og games',
+  'games og',
   'online games',
-  'free browser games',
+  'free online games',
+  'online car game',
   'car games',
   'bus games',
+  'online bus game',
   'racing games',
+  'multiplayer games',
+  'og gamz',
+  'oggamz',
+  'oggamz.com',
+  'browser games',
   'html5 games',
-  'play free games online',
-  ...categories.map((c) => `${c.name.toLowerCase()} games`),
+  ...categories.map((c) => (/games$/i.test(c.name) ? c.name.toLowerCase() : `${c.name.toLowerCase()} games`)),
 ].join(', ');
 
 const structuredData = [
   {
     '@type': 'WebSite',
-    name: settings.site_name,
+    name: siteName,
+    alternateName: ['oggamz', 'OGGamz', 'og gamz', 'oggamz.com', 'OG Games', 'Games OG'],
     url: siteUrl,
     potentialAction: {
       '@type': 'SearchAction',
       target: `${siteUrl}/?q={search_term_string}`,
       'query-input': 'required name=search_term_string',
     },
+  },
+  {
+    '@type': 'Organization',
+    name: siteName,
+    alternateName: ['oggamz', 'OGGamz', 'og gamz', 'oggamz.com'],
+    url: siteUrl,
+    logo: `${siteUrl}/favicon.svg`,
+    email: settings.contact_email || 'support@oggamz.com',
+  },
+  {
+    '@type': 'FAQPage',
+    mainEntity: [
+      {
+        '@type': 'Question',
+        name: 'Where can I play free online games, online car games, and bus games without downloading?',
+        acceptedAnswer: {
+          '@type': 'Answer',
+          text: `You can play free online games, including car games, bus driving simulators, racing, multiplayer, and arcade classics, directly in your browser on ${siteName} (${siteUrl}) with zero downloads or sign-ups.`,
+        },
+      },
+      {
+        '@type': 'Question',
+        name: 'Is OG Gamz (oggamz.com) the home for OG Games and Games OG?',
+        acceptedAnswer: {
+          '@type': 'Answer',
+          text: `Yes — ${siteName} (searched as oggamz, og gamz, og games, or games og) hosts tested HTML5 and WebGL browser games playable on desktop, tablet, and mobile devices.`,
+        },
+      },
+    ],
   },
 ];
 ---
@@ -90,20 +126,23 @@ const structuredData = [
     )}
     <GameGrid games={games} title={gridTitle} activeSort={sortParam} activeCategory={categoryParam} />
 
-    <!-- Editorial Publisher Content & FAQ (Improves SEO & AdSense Content Compliance) -->
-    <section class="about-portal-seo" aria-label="About OG Gamz">
+    <!-- Editorial Publisher Content & FAQ (Improves Brand Identity, Keyword SEO & AdSense Compliance) -->
+    <section class="about-portal-seo" aria-label="About OG Gamz (oggamz.com)">
       <div class="seo-intro-card">
-        <h1>Play Free Instant Online Games on {siteName} (OG Games)</h1>
+        <h1>Play Free Online Games, Car Games &amp; OG Games on {siteName}</h1>
         <p>
-          Welcome to <strong>{siteName}</strong> ({siteUrl.replace(/^https?:\/\//, '')}), your hub for
-          <strong>OG Games</strong> and instant-play HTML5, WebGL, and Canvas browser games. Enjoy car games,
-          bus driving simulators, 3D racing, multiplayer shooters, brain puzzles, and arcade hits right in your
-          desktop or mobile browser with zero downloads or sign-ups.
+          Looking for instant <strong>online games</strong>, <strong>online car games</strong>,{' '}
+          <strong>bus games</strong>, or classic <strong>OG Games</strong>? Welcome to <strong>{siteName}</strong> (
+          <strong>{siteUrl.replace(/^https?:\/\//, '')}</strong>), your all-in-one browser arcade built for instant
+          play. Explore <a href="/category/car-games">car games</a>, <a href="/category/bus-games">bus games</a>,{' '}
+          <a href="/category/racing">racing</a>, <a href="/category/multiplayer">multiplayer</a>,{' '}
+          <a href="/category/shooter">shooter</a>, and <a href="/category/puzzle">puzzle</a> games using HTML5 and
+          WebGL with zero downloads or sign-ups.
         </p>
 
         {categories.length > 0 && (
           <div class="seo-genre-links">
-            <span>Popular Genres:</span>
+            <span>Popular Searches &amp; Genres:</span>
             {categories.map((cat) => (
               <a href={`/category/${encodeURIComponent(cat.slug)}`}>
                 {/games$/i.test(cat.name) ? cat.name : `${cat.name} Games`}{Number(cat.games_count || 0) > 0 ? ` (${cat.games_count})` : ''}
@@ -114,25 +153,25 @@ const structuredData = [
 
         <div class="seo-highlights-grid">
           <div class="seo-hl-box">
-            <h3>Verified &amp; Safe Gameplay</h3>
+            <h3>What is OG Gamz (oggamz)?</h3>
             <p>
-              Each title passes automated entry validation and asset health checks before publishing. Microphone
-              and camera requests are blocked at the browser layer for player privacy.
+              <strong>OG Gamz</strong> (<strong>oggamz.com</strong>) is our curated instant-play gaming portal — often typed
+              as <em>og gamz</em>, <em>oggamz</em>, or <em>og games</em> — offering fast, tested browser games with
+              zero installers.
             </p>
           </div>
           <div class="seo-hl-box">
-            <h3>{categories.length || 6}+ Curated Genres</h3>
+            <h3>Most-Played Genres</h3>
             <p>
-              Explore {games.length} live games across action, car games, racing, multiplayer, 3D WebGL, shooter,
-              puzzle, and arcade classics — with Saved Favorites Drawer and Recently Played history built in.
+              Browse {categories.length || 6}+ genres and {games.length} live games including car driving &amp; drift
+              simulators, city bus parking, 3D racing, multiplayer shooters, and classic arcade challenges.
             </p>
           </div>
           <div class="seo-hl-box">
-            <h3>Quick Questions</h3>
+            <h3>Safe &amp; 100% Free Online</h3>
             <p>
-              <strong>Are all OG Games free?</strong> Yes, every game on {siteName} is 100% free to play
-              online with no downloads required. Need help or want to submit a game? Visit our{' '}
-              <a href="/contact">Contact page</a>.
+              Every game passes automated safety checks (microphone and camera blocked in iframes) and runs smoothly on
+              desktop or mobile. Questions? Visit our <a href="/contact">Contact page</a>.
             </p>
           </div>
         </div>

@@ -5,8 +5,8 @@ import db from '../db/database.js';
 import { processGameZip, healAndAuditExistingGame } from '../services/zipService.js';
 import { recordGameIssue, clearAuditIssuesForGame, recalculateGameHealth } from '../services/issueService.js';
 import { runAutomatedVerification } from '../services/verifyService.js';
-import { matchCategoriesForGame } from '../services/categoryMatcher.js';
-import { generateSeoGameDraft, countWords } from '../services/seoContentService.js';
+import { matchCategoriesForGame, scoreAndFilterGamesByQuery } from '../services/categoryMatcher.js';
+import { generateSeoGameDraft, countWords, getStarterLikesForGame } from '../services/seoContentService.js';
 import { isAdminRequest, requireAdmin } from '../utils/authToken.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -72,6 +72,56 @@ const GAME_SELECT = `
   FROM games g 
 `;
 
+const assignBestCategoriesToGame = (game, dbCategories) => {
+  const matched = matchCategoriesForGame(
+    {
+      title: game.title,
+      description: game.description,
+      tags: game.tags,
+      category: game.category_names,
+    },
+    dbCategories
+  );
+  if (Array.isArray(matched.matchedIds) && matched.matchedIds.length > 0) {
+    const linkStmt = db.prepare('INSERT OR IGNORE INTO game_categories (game_id, category_id) VALUES (?, ?)');
+    for (const cid of matched.matchedIds) {
+      linkStmt.run(game.id, cid);
+    }
+    if (!game.category_id) {
+      db.prepare('UPDATE games SET category_id = ? WHERE id = ?').run(matched.matchedIds[0], game.id);
+    }
+  }
+  return matched;
+};
+
+const applySeoUpgradeToGame = (game, dbCategories) => {
+  const draft = generateSeoGameDraft(game, dbCategories);
+  const nextTitle = draft.suggestedTitle || game.title;
+  const nextControls =
+    !game.controls || game.controls === '[]'
+      ? JSON.stringify(draft.suggestedControls)
+      : game.controls;
+
+  db.prepare(`
+    UPDATE games
+    SET title = ?, description = ?, tags = ?, controls = ?, updated_at = CURRENT_TIMESTAMP
+    WHERE id = ?
+  `).run(nextTitle, draft.suggestedDescription, draft.suggestedTags, nextControls, game.id);
+
+  // Also link newly matched high-traffic categories (e.g. Car Games, Bus Games) non-destructively
+  if (Array.isArray(draft.matchedCategoryIds) && draft.matchedCategoryIds.length > 0) {
+    const linkStmt = db.prepare('INSERT OR IGNORE INTO game_categories (game_id, category_id) VALUES (?, ?)');
+    for (const cid of draft.matchedCategoryIds) {
+      linkStmt.run(game.id, cid);
+    }
+    if (!game.category_id) {
+      db.prepare('UPDATE games SET category_id = ? WHERE id = ?').run(draft.matchedCategoryIds[0], game.id);
+    }
+  }
+
+  return draft;
+};
+
 export default async function gameRoutes(fastify, options) {
   // GET all games (supports ?status=, ?category=, ?q=, ?sort=)
   fastify.get('/games', async (request, reply) => {
@@ -93,12 +143,6 @@ export default async function gameRoutes(fastify, options) {
       params.push(status);
     }
 
-    if (q && q.trim()) {
-      const term = `%${q.trim().toLowerCase()}%`;
-      whereClauses.push('(LOWER(g.title) LIKE ? OR LOWER(g.description) LIKE ? OR LOWER(g.tags) LIKE ?)');
-      params.push(term, term, term);
-    }
-
     if (whereClauses.length > 0) {
       query += ' WHERE ' + whereClauses.join(' AND ');
     }
@@ -112,6 +156,10 @@ export default async function gameRoutes(fastify, options) {
     }
 
     let games = db.prepare(query).all(...params);
+
+    if (q && q.trim()) {
+      games = scoreAndFilterGamesByQuery(games, q);
+    }
 
     if (category && category !== 'all') {
       const catTerm = category.toLowerCase().trim();
@@ -166,18 +214,8 @@ export default async function gameRoutes(fastify, options) {
       return reply.code(404).send({ success: false, message: 'Game not found.' });
     }
 
-    const draft = generateSeoGameDraft(game);
-    const nextTitle = draft.suggestedTitle || game.title;
-    const nextControls =
-      !game.controls || game.controls === '[]'
-        ? JSON.stringify(draft.suggestedControls)
-        : game.controls;
-
-    db.prepare(`
-      UPDATE games
-      SET title = ?, description = ?, tags = ?, controls = ?, updated_at = CURRENT_TIMESTAMP
-      WHERE id = ?
-    `).run(nextTitle, draft.suggestedDescription, draft.suggestedTags, nextControls, game.id);
+    const dbCategories = db.prepare('SELECT * FROM categories ORDER BY name ASC').all();
+    const draft = applySeoUpgradeToGame(game, dbCategories);
 
     const updated = db.prepare(`${GAME_SELECT} WHERE g.id = ?`).get(game.id);
     return {
@@ -197,12 +235,6 @@ export default async function gameRoutes(fastify, options) {
     let updatedCount = 0;
     let skippedCount = 0;
 
-    const updateStmt = db.prepare(`
-      UPDATE games
-      SET title = ?, description = ?, tags = ?, controls = ?, updated_at = CURRENT_TIMESTAMP
-      WHERE id = ?
-    `);
-
     for (const game of allGames) {
       const currentWords = countWords(game.description);
       if (!overwrite && currentWords >= 130) {
@@ -210,19 +242,7 @@ export default async function gameRoutes(fastify, options) {
         continue;
       }
 
-      const draft = generateSeoGameDraft(game, dbCategories);
-      const nextControls =
-        !game.controls || game.controls === '[]'
-          ? JSON.stringify(draft.suggestedControls)
-          : game.controls;
-
-      updateStmt.run(
-        draft.suggestedTitle || game.title,
-        draft.suggestedDescription,
-        draft.suggestedTags,
-        nextControls,
-        game.id
-      );
+      applySeoUpgradeToGame(game, dbCategories);
       updatedCount += 1;
     }
 
@@ -382,7 +402,8 @@ export default async function gameRoutes(fastify, options) {
 
       const firstCatId = categoryIds.length > 0 ? categoryIds[0] : null;
       const initialPlays = Math.max(0, Number(plays_count || 0) || 0);
-      const initialLikes = Math.max(0, Number(likes_count || 0) || 0);
+      const explicitLikes = Math.max(0, Number(likes_count || 0) || 0);
+      const initialLikes = explicitLikes > 0 ? explicitLikes : getStarterLikesForGame(title.trim(), slug);
 
       const result = stmt.run(
         title.trim(),
@@ -795,32 +816,74 @@ export default async function gameRoutes(fastify, options) {
     }
 
     if (action === 'seo_upgrade') {
-      const updateStmt = db.prepare(`
-        UPDATE games
-        SET title = ?, description = ?, tags = ?, controls = ?, updated_at = CURRENT_TIMESTAMP
-        WHERE id = ?
-      `);
       for (const gid of cleanIds) {
         const game = db.prepare(`${GAME_SELECT} WHERE g.id = ?`).get(gid);
         if (!game) continue;
-        const draft = generateSeoGameDraft(game, dbCategories);
-        const nextControls =
-          !game.controls || game.controls === '[]'
-            ? JSON.stringify(draft.suggestedControls)
-            : game.controls;
-        updateStmt.run(
-          draft.suggestedTitle || game.title,
-          draft.suggestedDescription,
-          draft.suggestedTags,
-          nextControls,
-          game.id
-        );
+        applySeoUpgradeToGame(game, dbCategories);
         processed += 1;
       }
       return {
         success: true,
         processed,
         message: `Upgraded SEO title, 150–210w description & tags for ${processed} game(s).`,
+      };
+    }
+
+    if (action === 'auto_categorize') {
+      for (const gid of cleanIds) {
+        const game = db.prepare(`${GAME_SELECT} WHERE g.id = ?`).get(gid);
+        if (!game) continue;
+        assignBestCategoriesToGame(game, dbCategories);
+        processed += 1;
+      }
+      return {
+        success: true,
+        processed,
+        message: `Auto-matched best categories for ${processed} game(s).`,
+      };
+    }
+
+    if (action === 'add_likes') {
+      const likesDelta = Math.max(1, Math.min(5000, Number(request.body?.likes_count || 25) || 25));
+      const stmt = db.prepare(
+        'UPDATE games SET likes_count = COALESCE(likes_count, 0) + ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?'
+      );
+      for (const gid of cleanIds) {
+        const res = stmt.run(likesDelta, gid);
+        if (res.changes > 0) processed += 1;
+      }
+      return {
+        success: true,
+        processed,
+        message: `Added +${likesDelta} likes to ${processed} selected game(s).`,
+      };
+    }
+
+    if (action === 'complete_improve') {
+      const likesStmt = db.prepare('UPDATE games SET likes_count = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?');
+      for (const gid of cleanIds) {
+        const game = db.prepare(`${GAME_SELECT} WHERE g.id = ?`).get(gid);
+        if (!game) continue;
+
+        assignBestCategoriesToGame(game, dbCategories);
+        const refreshed = db.prepare(`${GAME_SELECT} WHERE g.id = ?`).get(gid);
+        applySeoUpgradeToGame(refreshed || game, dbCategories);
+
+        if (Number(game.likes_count || 0) <= 0) {
+          likesStmt.run(getStarterLikesForGame(game.title, game.slug), game.id);
+        }
+
+        if (game.source_type !== 'embed') {
+          healAndAuditExistingGame(game.slug);
+        }
+        await runAutomatedVerification(game.id);
+        recalculateGameHealth(game.id);
+        processed += 1;
+      }
+      return {
+        success: true,
+        processed,
+        message: `Completed full improvement (best categories, 150–210w SEO, starter likes, heal & verify) for ${processed} game(s).`,
       };
     }
 

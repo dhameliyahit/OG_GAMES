@@ -164,3 +164,99 @@ export const matchCategoriesForGame = (
     matchedNames: selected.map((s) => s.cat.name),
   };
 };
+
+const PORTAL_WRAPPER_TOKENS = new Set([
+  'og', 'oggamz', 'gamz', 'oggames', 'game', 'games', 'online', 'free', 'play', 'browser', 'web', 'html5', 'best', 'top', 'new',
+]);
+
+const singularize = (w) => (w.length > 3 && w.endsWith('s') ? w.slice(0, -1) : w);
+
+/**
+ * Filter & rank games for natural queries like "online car game", "bus games", "og games", or "games og".
+ */
+export const scoreAndFilterGamesByQuery = (games = [], rawQuery = '') => {
+  const cleanRaw = String(rawQuery || '').toLowerCase().trim();
+  if (!cleanRaw || !Array.isArray(games) || games.length === 0) return games;
+
+  const allTokens = tokenize(cleanRaw);
+  if (allTokens.length === 0) return games;
+
+  const intentTokens = allTokens.filter((t) => !PORTAL_WRAPPER_TOKENS.has(t));
+  // Broad portal/brand queries ("og games", "games og", "online games", "free games", "oggamz")
+  if (intentTokens.length === 0) {
+    return games;
+  }
+
+  const expandedGroups = intentTokens.map((tok) => {
+    const base = singularize(tok);
+    const syns = new Set([tok, base, `${base}s`]);
+    for (const [key, list] of Object.entries(SYNONYM_FAMILIES)) {
+      if (tok === key || base === key || list.includes(tok) || list.includes(base)) {
+        syns.add(key);
+        list.forEach((s) => syns.add(s));
+      }
+    }
+    return { exact: tok, base, syns: [...syns] };
+  });
+
+  const ranked = [];
+  for (let i = 0; i < games.length; i++) {
+    const g = games[i];
+    const titleLower = String(g.title || '').toLowerCase();
+    const catLower = `${g.category_names || ''} ${g.category_slugs || ''}`.toLowerCase();
+    const tagsLower = String(g.tags || '').toLowerCase();
+    const descLower = String(g.description || '').toLowerCase();
+    const combinedAll = `${titleLower} ${catLower} ${tagsLower} ${descLower}`;
+
+    let score = 0;
+    if (titleLower.includes(cleanRaw)) score += 25;
+    else if (combinedAll.includes(cleanRaw)) score += 12;
+
+    let directTokenHits = 0;
+    let synGroupHits = 0;
+
+    for (const group of expandedGroups) {
+      let matchedDirect = false;
+      if (titleLower.includes(group.exact) || titleLower.includes(group.base)) {
+        score += 12;
+        matchedDirect = true;
+      } else if (catLower.includes(group.exact) || catLower.includes(group.base)) {
+        score += 10;
+        matchedDirect = true;
+      } else if (tagsLower.includes(group.exact) || tagsLower.includes(group.base)) {
+        score += 8;
+        matchedDirect = true;
+      } else if (descLower.includes(group.exact) || descLower.includes(group.base)) {
+        score += 4;
+        matchedDirect = true;
+      }
+
+      if (matchedDirect) {
+        directTokenHits++;
+        synGroupHits++;
+        continue;
+      }
+
+      // Check related synonym words (e.g. "car" -> "racing" / "drift" / "driving")
+      const hitSyn = group.syns.find((syn) => titleLower.includes(syn) || catLower.includes(syn) || tagsLower.includes(syn));
+      if (hitSyn) {
+        score += titleLower.includes(hitSyn) ? 5 : 4;
+        synGroupHits++;
+      } else if (group.syns.some((syn) => descLower.includes(syn))) {
+        score += 2;
+        synGroupHits++;
+      }
+    }
+
+    if (synGroupHits === expandedGroups.length && directTokenHits === expandedGroups.length) {
+      score += 6;
+    }
+
+    if (score > 0) {
+      ranked.push({ game: g, score, idx: i });
+    }
+  }
+
+  ranked.sort((a, b) => (b.score !== a.score ? b.score - a.score : a.idx - b.idx));
+  return ranked.map((r) => r.game);
+};

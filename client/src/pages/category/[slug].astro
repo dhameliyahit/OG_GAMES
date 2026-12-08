@@ -31,19 +31,24 @@ const catLabel = /games$/i.test(catName) ? catName : `${catName} Games`;
 const catLower = catLabel.toLowerCase();
 const canonicalUrl = `${siteUrl}/category/${encodeURIComponent(activeCategoryObj.slug)}`;
 
-const pageTitle = `Free ${catLabel} Online - Play Best ${catLabel} | ${siteName}`;
+const catSingular = catLabel.replace(/\s+games$/i, '');
+const pageTitle = `Free Online ${catLabel} - Play ${catLabel} Online | ${siteName}`;
 const pageDesc =
   activeCategoryObj.description && activeCategoryObj.description.trim().length > 25
-    ? `${activeCategoryObj.description.trim()}. Play ${games.length} curated free online ${catLower} instantly on ${siteName} (${siteUrl.replace(/^https?:\/\//, '')}) with no downloads required.`
-    : `Play the best free online ${catLower} on ${siteName}. Instant browser gameplay with keyboard and touch controls across desktop and mobile.`;
+    ? `${activeCategoryObj.description.trim()}. Play ${games.length} free online ${catLower} (${catSingular.toLowerCase()} game) instantly on ${siteName} with zero downloads.`
+    : `Play the best free online ${catLower} (${catSingular.toLowerCase()} games) on ${siteName}. Instant browser gameplay with keyboard and touch controls.`;
 
 const keywords = [
-  catLower,
+  `online ${catSingular.toLowerCase()} game`,
+  `online ${catLower}`,
   `free ${catLower} online`,
+  catLower,
   `play ${catLower}`,
   'og games',
+  'games og',
+  'online games',
   'og gamz',
-  'online browser games',
+  'oggamz',
   'html5 games',
   'no download games',
 ].join(', ');
@@ -51,7 +56,7 @@ const keywords = [
 const structuredData = [
   {
     '@type': 'CollectionPage',
-    name: `Free ${catLabel} Online`,
+    name: `Free Online ${catLabel}`,
     url: canonicalUrl,
     description: pageDesc,
     isPartOf: { '@type': 'WebSite', name: siteName, url: siteUrl },
@@ -61,6 +66,19 @@ const structuredData = [
     itemListElement: [
       { '@type': 'ListItem', position: 1, name: 'Online Games', item: `${siteUrl}/` },
       { '@type': 'ListItem', position: 2, name: catLabel, item: canonicalUrl },
+    ],
+  },
+  {
+    '@type': 'FAQPage',
+    mainEntity: [
+      {
+        '@type': 'Question',
+        name: `Can I play free online ${catLower} in my browser without installing apps?`,
+        acceptedAnswer: {
+          '@type': 'Answer',
+          text: `Yes, every online ${catSingular.toLowerCase()} game listed on ${siteName} runs directly in Chrome, Safari, Firefox, or Edge using HTML5 & WebGL with no downloads required.`,
+        },
+      },
     ],
   },
 ];

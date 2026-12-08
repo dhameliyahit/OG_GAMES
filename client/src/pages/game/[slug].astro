@@ -30,7 +30,22 @@ const primaryCatSlug = game.category_slugs
   ? game.category_slugs.split(',')[0].trim()
   : primaryCat.toLowerCase().replace(/[^a-z0-9]+/g, '-');
 const hasRichEditorialContent = String(game.description || '').trim().split(/\s+/).filter(Boolean).length >= 25;
-const keywords = [game.title, game.category_names, game.tags, 'free online game', 'og games', 'og gamz', 'html5 game']
+const primaryCatLabel = /games$/i.test(primaryCat) ? primaryCat : `${primaryCat} Games`;
+const primaryCatSingular = primaryCatLabel.replace(/\s+games$/i, '');
+const keywords = [
+  game.title,
+  `online ${primaryCatSingular.toLowerCase()} game`,
+  `play ${game.title} online`,
+  game.category_names,
+  game.tags,
+  'online games',
+  'free online game',
+  'og games',
+  'games og',
+  'og gamz',
+  'oggamz',
+  'html5 game',
+]
   .filter(Boolean)
   .join(', ');
 
@@ -64,7 +79,7 @@ const structuredData = [
 ---
 
 <Layout
-  title={`${game.title} - Play Free Online on ${settings.site_name}`}
+  title={`${game.title} - Play Free Online ${primaryCatSingular} Game | ${settings.site_name}`}
   description={game.description || `Play ${game.title} online for free in your browser.`}
   canonicalUrl={canonicalUrl}
   ogImage={game.thumbnail || ''}

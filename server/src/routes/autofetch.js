@@ -6,7 +6,7 @@ import { processGameZip } from '../services/zipService.js';
 import { recordGameIssue } from '../services/issueService.js';
 import { runAutomatedVerification } from '../services/verifyService.js';
 import { matchCategoriesForGame, expandCategorySearchTerms } from '../services/categoryMatcher.js';
-import { generateSeoGameDraft, countWords } from '../services/seoContentService.js';
+import { generateSeoGameDraft, countWords, getStarterLikesForGame } from '../services/seoContentService.js';
 import {
   fetchOnlineGamesCategories,
   syncOnlineGamesCategories,
@@ -528,13 +528,15 @@ export default async function autofetchRoutes(fastify, options) {
         }
       }
 
+      const starterLikes = Math.max(0, Number(body.likes_count || 0) || 0) || getStarterLikesForGame(cleanTitle, slug);
+
       const result = db.prepare(`
         INSERT INTO games (
           title, slug, description, developer, release_date, game_engine,
           platforms, orientation, tags, controls, source_type, source_provider, source_url,
-          category_id, thumbnail, game_path, status, size_kb
+          category_id, thumbnail, game_path, status, likes_count, size_kb
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'testing', ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'testing', ?, ?)
       `).run(
         cleanTitle,
         slug,
@@ -552,6 +554,7 @@ export default async function autofetchRoutes(fastify, options) {
         primaryCategoryId,
         thumbnailPath,
         gamePath,
+        starterLikes,
         sizeKb
       );
 
