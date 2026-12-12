@@ -13,6 +13,7 @@ interface Props {
   currentPage?: number;
   pageSize?: number;
   showAll?: boolean;
+  eagerCount?: number;
 }
 
 const {
@@ -24,6 +25,7 @@ const {
   currentPage = 1,
   pageSize = 35,
   showAll = false,
+  eagerCount = 8,
 } = Astro.props;
 
 const targetRoot = basePath || (activeCategory && activeCategory !== 'all' ? `/category/${encodeURIComponent(activeCategory)}` : '/');
@@ -87,8 +89,8 @@ const buildPageHref = (pageNum: number | 'all') => {
               thumbnail={game.thumbnail}
               gamePath={game.game_path}
               createdAt={game.created_at}
-              eager={idx < 8}
-              highPriority={idx < 2}
+              eager={idx < eagerCount}
+              highPriority={eagerCount > 0 && idx < 2}
             />
           );
         })}

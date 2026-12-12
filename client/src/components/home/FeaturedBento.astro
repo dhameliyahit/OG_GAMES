@@ -1,0 +1,305 @@
+---
+import type { Game } from '../../services/types';
+import { getAssetUrl } from '../../services/gameService';
+
+interface Props {
+  games: Game[];
+  title?: string;
+}
+
+const { games = [], title = 'Top picks for you' } = Astro.props;
+const picks = games.slice(0, 10);
+
+const isNewGame = (dateStr?: string) => {
+  if (!dateStr) return false;
+  const ts = new Date(dateStr.includes('T') ? dateStr : `${dateStr.replace(' ', 'T')}Z`).getTime();
+  return !Number.isNaN(ts) && (Date.now() - ts) / (1000 * 60 * 60 * 24) <= 7;
+};
+---
+
+{picks.length >= 3 && (
+  <section class="bento-showcase" aria-label={title}>
+    <div class="bento-header">
+      <div class="bento-heading-row">
+        <h2 class="bento-heading">{title}</h2>
+        <a href="/?sort=popular" class="bento-view-more">View more</a>
+      </div>
+
+      <div class="bento-arrows">
+        <button type="button" class="bento-arrow-btn" id="bento-prev-btn" aria-label="Scroll top picks left">&lsaquo;</button>
+        <button type="button" class="bento-arrow-btn" id="bento-next-btn" aria-label="Scroll top picks right">&rsaquo;</button>
+      </div>
+    </div>
+
+    <div class="bento-scroll-track" id="bento-track">
+      <div class={`bento-grid ${picks.length < 6 ? 'bento-compact' : ''}`}>
+        {picks.map((game, idx) => {
+          const thumb = game.thumbnail ? getAssetUrl(game.thumbnail) : '';
+          const isHero = idx === 0 || idx === 5;
+          const tileCls = idx === 0 ? 'bento-tile bento-hero-left' : idx === 5 ? 'bento-tile bento-hero-right' : 'bento-tile';
+          const showBadge = game.is_featured || isNewGame(game.created_at);
+
+          return (
+            <a
+              href={`/game/${encodeURIComponent(game.slug)}`}
+              class={tileCls}
+              title={`Play ${game.title}`}
+              aria-label={`Play ${game.title}`}
+            >
+              {thumb ? (
+                <img
+                  src={thumb}
+                  alt={game.title}
+                  width={isHero ? 560 : 280}
+                  height={isHero ? 350 : 175}
+                  loading={idx < 6 ? 'eager' : 'lazy'}
+                  fetchpriority={idx === 0 ? 'high' : undefined}
+                  decoding="async"
+                  onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='flex';"
+                />
+              ) : null}
+              <div class="bento-fallback" style={thumb ? 'display:none;' : ''} aria-hidden="true">🎮</div>
+
+              {showBadge && (
+                <span class="bento-corner-badge">{isNewGame(game.created_at) ? 'NEW' : 'HOT'}</span>
+              )}
+
+              <div class="bento-hover-overlay">
+                <h3 class="bento-title">{game.title}</h3>
+              </div>
+            </a>
+          );
+        })}
+      </div>
+    </div>
+  </section>
+)}
+
+<script>
+  const bTrack = document.getElementById('bento-track');
+  document.getElementById('bento-prev-btn')?.addEventListener('click', () => {
+    bTrack?.scrollBy({ left: -Math.max(360, (bTrack.clientWidth || 600) * 0.7), behavior: 'smooth' });
+  });
+  document.getElementById('bento-next-btn')?.addEventListener('click', () => {
+    bTrack?.scrollBy({ left: Math.max(360, (bTrack.clientWidth || 600) * 0.7), behavior: 'smooth' });
+  });
+</script>
+
+<style>
+  .bento-showcase {
+    width: 100%;
+    margin-bottom: 26px;
+  }
+
+  .bento-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+
+  .bento-heading-row {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+  }
+
+  .bento-heading {
+    margin: 0;
+    font-size: 1.18rem;
+    font-weight: 800;
+    color: #ffffff;
+    letter-spacing: -0.02em;
+  }
+
+  .bento-view-more {
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: #c7bcff;
+    text-decoration: none;
+  }
+
+  .bento-view-more:hover {
+    color: #ffffff;
+    text-decoration: underline;
+  }
+
+  .bento-arrows {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .bento-arrow-btn {
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: #171923;
+    color: #e2e8f0;
+    font-size: 1.15rem;
+    line-height: 1;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+  }
+
+  .bento-arrow-btn:hover {
+    background: #25293a;
+    border-color: #684afc;
+    color: #ffffff;
+  }
+
+  .bento-scroll-track {
+    overflow-x: auto;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+    padding: 2px 0 4px;
+  }
+
+  .bento-scroll-track::-webkit-scrollbar {
+    display: none;
+  }
+
+  .bento-grid {
+    display: grid;
+    grid-template-rows: repeat(2, 152px);
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(195px, 215px);
+    gap: 10px;
+  }
+
+  .bento-tile {
+    position: relative;
+    display: block;
+    border-radius: 12px;
+    overflow: hidden;
+    background: #171923;
+    border: 2px solid transparent;
+    text-decoration: none;
+    transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+  }
+
+  .bento-hero-left,
+  .bento-hero-right {
+    grid-column: span 2;
+    grid-row: span 2;
+  }
+
+  .bento-grid.bento-compact .bento-hero-right {
+    grid-column: span 1;
+    grid-row: span 1;
+  }
+
+  .bento-tile img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    transition: transform 0.3s ease;
+  }
+
+  .bento-fallback {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 36px;
+    background: linear-gradient(135deg, #1b1e2e, #121420);
+  }
+
+  .bento-corner-badge {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    padding: 2px 7px;
+    border-radius: 6px;
+    background: rgba(15, 17, 23, 0.85);
+    border: 1px solid rgba(227, 255, 174, 0.35);
+    color: #e3ffae;
+    font-size: 0.6rem;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    z-index: 2;
+  }
+
+  .bento-hover-overlay {
+    position: absolute;
+    inset: auto 0 0 0;
+    padding: 28px 12px 10px;
+    background: linear-gradient(to top, rgba(8, 10, 16, 0.94) 0%, rgba(8, 10, 16, 0.6) 60%, transparent 100%);
+    opacity: 0;
+    transition: opacity 0.18s ease;
+    pointer-events: none;
+  }
+
+  .bento-title {
+    margin: 0;
+    font-size: 0.86rem;
+    font-weight: 750;
+    color: #ffffff;
+    line-height: 1.25;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
+  }
+
+  .bento-hero-left .bento-title,
+  .bento-hero-right .bento-title {
+    font-size: 1.05rem;
+  }
+
+  .bento-tile:hover,
+  .bento-tile:focus-visible {
+    transform: translateY(-2px);
+    border-color: #684afc;
+    box-shadow: 0 10px 24px rgba(0, 0, 0, 0.48);
+  }
+
+  .bento-tile:hover img {
+    transform: scale(1.045);
+  }
+
+  .bento-tile:hover .bento-hover-overlay,
+  .bento-tile:focus-visible .bento-hover-overlay {
+    opacity: 1;
+  }
+
+  @media (hover: none) {
+    .bento-hover-overlay {
+      opacity: 1;
+    }
+  }
+
+  @media (max-width: 640px) {
+    .bento-arrows {
+      display: none;
+    }
+
+    .bento-grid {
+      grid-auto-flow: row;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-rows: 170px 118px 118px;
+      grid-auto-columns: auto;
+    }
+
+    .bento-hero-left {
+      grid-column: 1 / span 2;
+      grid-row: 1 / span 1;
+    }
+
+    .bento-hero-right {
+      grid-column: span 1;
+      grid-row: span 1;
+    }
+
+    .bento-tile:nth-child(n + 7) {
+      display: none;
+    }
+  }
+</style>

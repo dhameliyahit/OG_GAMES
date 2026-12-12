@@ -1,4 +1,3 @@
-
 ---
 import { getAssetUrl } from '../services/gameService';
 
@@ -13,6 +12,7 @@ interface Props {
   createdAt?: string;
   eager?: boolean;
   highPriority?: boolean;
+  variant?: 'grid' | 'shelf' | 'portrait';
 }
 
 const {
@@ -23,6 +23,7 @@ const {
   createdAt = '',
   eager = false,
   highPriority = false,
+  variant = 'grid',
 } = Astro.props;
 
 const formatRelativeAdded = (dateStr?: string) => {
@@ -36,17 +37,25 @@ const formatRelativeAdded = (dateStr?: string) => {
 
 const badgeLabel = formatRelativeAdded(createdAt);
 const displayThumb = thumbnail ? getAssetUrl(thumbnail) : '';
+const isPureArt = variant === 'shelf' || variant === 'portrait';
+const imgW = variant === 'portrait' ? 210 : 320;
+const imgH = variant === 'portrait' ? 280 : 200;
 ---
 
-<a href={`/game/${slug}`} class="game-card" title={`Play ${title}`}>
-  <div class="game-thumbnail">
+<a
+  href={`/game/${slug}`}
+  class={`game-card ${variant === 'portrait' ? 'is-portrait' : ''} ${isPureArt ? 'is-pure-art' : ''}`}
+  title={`Play ${title}`}
+  aria-label={`Play ${title}`}
+>
+  <div class={`game-thumbnail ${variant === 'portrait' ? 'thumb-portrait' : ''}`}>
     {displayThumb ? (
       <>
         <img
           src={displayThumb}
           alt={title}
-          width="320"
-          height="200"
+          width={imgW}
+          height={imgH}
           loading={eager ? 'eager' : 'lazy'}
           fetchpriority={highPriority ? 'high' : undefined}
           decoding="async"
@@ -58,12 +67,20 @@ const displayThumb = thumbnail ? getAssetUrl(thumbnail) : '';
       <div class="game-placeholder" aria-hidden="true">🎮</div>
     )}
     {badgeLabel && <span class="card-new-badge">{badgeLabel}</span>}
+
+    {isPureArt && (
+      <div class="art-hover-bar">
+        <span class="art-hover-title">{title}</span>
+      </div>
+    )}
   </div>
 
-  <div class="game-details">
-    <h3>{title}</h3>
-    <span class="game-cat">{category}</span>
-  </div>
+  {!isPureArt && (
+    <div class="game-details">
+      <h3>{title}</h3>
+      <span class="game-cat">{category}</span>
+    </div>
+  )}
 </a>
 
 <style>
@@ -79,10 +96,14 @@ const displayThumb = thumbnail ? getAssetUrl(thumbnail) : '';
     width: 100%;
     aspect-ratio: 16 / 10;
     overflow: hidden;
-    border-radius: 10px;
+    border-radius: 12px;
     background: #191b27;
-    border: 1px solid rgba(255,255,255,0.09);
-    transition: border-color 0.22s ease;
+    border: 2px solid transparent;
+    transition: border-color 0.18s ease, transform 0.2s ease, box-shadow 0.2s ease;
+  }
+
+  .game-thumbnail.thumb-portrait {
+    aspect-ratio: 3 / 4;
   }
 
   .game-thumbnail img {
@@ -90,7 +111,7 @@ const displayThumb = thumbnail ? getAssetUrl(thumbnail) : '';
     height: 100%;
     display: block;
     object-fit: cover;
-    transition: transform 0.35s ease;
+    transition: transform 0.3s ease;
   }
 
   .card-new-badge {
@@ -101,7 +122,7 @@ const displayThumb = thumbnail ? getAssetUrl(thumbnail) : '';
     border-radius: 6px;
     background: linear-gradient(135deg, #684afc, #8b5cf6);
     color: #fff;
-    font-size: 0.64rem;
+    font-size: 0.62rem;
     font-weight: 800;
     letter-spacing: 0.5px;
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
@@ -114,64 +135,54 @@ const displayThumb = thumbnail ? getAssetUrl(thumbnail) : '';
     display: flex;
     align-items: center;
     justify-content: center;
-    color: #73788b;
+    color: #9ca3b8;
     font-size: 32px;
   }
 
-  .play-overlay {
+  .art-hover-bar {
     position: absolute;
-    inset: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: rgba(9, 11, 19, 0.35);
+    inset: auto 0 0 0;
+    padding: 24px 10px 8px;
+    background: linear-gradient(to top, rgba(8, 10, 16, 0.92) 0%, rgba(8, 10, 16, 0.55) 60%, transparent 100%);
     opacity: 0;
-    transition: opacity 0.22s ease;
+    transition: opacity 0.18s ease;
+    pointer-events: none;
   }
 
-  .play-button {
-    width: 46px;
-    height: 46px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: 50%;
-    background: #fff;
-    color: #171827;
-    transform: scale(0.8);
-    transition: transform 0.25s ease;
+  .art-hover-title {
+    display: block;
+    color: #ffffff;
+    font-size: 0.82rem;
+    font-weight: 700;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
   }
 
-  .play-button :global(svg) {
-    width: 19px;
-    height: 19px;
-    fill: currentColor;
-    margin-left: 3px;
-  }
-
-  .game-card:hover .game-thumbnail {
-    border-color: rgba(255,255,255,0.3);
+  .game-card:hover .game-thumbnail,
+  .game-card:focus-visible .game-thumbnail {
+    border-color: #684afc;
+    transform: translateY(-2px);
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
   }
 
   .game-card:hover .game-thumbnail img {
-    transform: scale(1.055);
+    transform: scale(1.045);
   }
 
-  .game-card:hover .play-overlay {
+  .game-card:hover .art-hover-bar,
+  .game-card:focus-visible .art-hover-bar {
     opacity: 1;
   }
 
-  .game-card:hover .play-button {
-    transform: scale(1);
-  }
-
   .game-details {
-    padding: 9px 2px 0;
+    padding: 8px 2px 0;
   }
 
   .game-details h3 {
     margin: 0;
-    color: #f1f2f6;
+    color: #f1f5f9;
     font-size: 13.5px;
     font-weight: 650;
     line-height: 1.4;
@@ -182,12 +193,12 @@ const displayThumb = thumbnail ? getAssetUrl(thumbnail) : '';
   }
 
   .game-card:hover .game-details h3 {
-    color: #a99aff;
+    color: #c7bcff;
   }
 
   .game-cat {
     display: block;
-    margin-top: 3px;
+    margin-top: 2px;
     color: #9ca3b8;
     font-size: 11.5px;
     font-weight: 500;
@@ -195,16 +206,16 @@ const displayThumb = thumbnail ? getAssetUrl(thumbnail) : '';
   }
 
   @media (hover: none) {
-    .play-overlay {
-      display: none;
+    .art-hover-bar {
+      opacity: 1;
+      padding: 18px 8px 6px;
     }
   }
 
   @media (prefers-reduced-motion: reduce) {
     .game-thumbnail,
     .game-thumbnail img,
-    .play-overlay,
-    .play-button,
+    .art-hover-bar,
     .game-details h3 {
       transition: none;
     }

@@ -2,6 +2,8 @@
 import Layout from '../layouts/Layout.astro';
 import GameGrid from '../components/home/GameGrid.astro';
 import CategoryBar from '../components/home/CategoryBar.astro';
+import FeaturedBento from '../components/home/FeaturedBento.astro';
+import GameShelf from '../components/home/GameShelf.astro';
 import { fetchPublishedGames, fetchCategories, fetchSiteSettings, getAssetUrl } from '../services/gameService';
 
 const categoryParam = Astro.url.searchParams.get('category') || 'all';
@@ -114,8 +116,47 @@ const structuredData = [
     ],
   },
 ];
-const preloadThumb = !showAllGames && currentPageNum === 1 && games[0]?.thumbnail
-  ? getAssetUrl(games[0].thumbnail)
+const showShowcase = !searchParam.trim() && !sortParam && !showAllGames && currentPageNum === 1 && categoryParam === 'all';
+
+const rankedPicksPool = [...games].sort((a, b) => {
+  const featDiff = (Number(b.is_featured) || 0) - (Number(a.is_featured) || 0);
+  if (featDiff !== 0) return featDiff;
+  const engB = (Number(b.plays_count) || 0) * 2 + (Number(b.likes_count) || 0) * 5;
+  const engA = (Number(a.plays_count) || 0) * 2 + (Number(a.likes_count) || 0) * 5;
+  if (engB !== engA) return engB - engA;
+  return (b.id || 0) - (a.id || 0);
+});
+
+const topPicks = showShowcase ? rankedPicksPool.slice(0, 10) : [];
+const topPickIds = new Set(topPicks.map((g) => g.id));
+const featuredShelfGames = showShowcase
+  ? rankedPicksPool.filter((g) => !topPickIds.has(g.id)).slice(0, 12)
+  : [];
+const newShelfGames = showShowcase ? games.slice(0, 12) : [];
+const portraitShelfGames = showShowcase
+  ? rankedPicksPool.slice(Math.min(4, rankedPicksPool.length), 16).slice(0, 10)
+  : [];
+const carRacingShelfGames = showShowcase
+  ? rankedPicksPool.filter((g) => /\b(car|racing|drift|bus|driving)\b/i.test(`${g.category_names || ''} ${g.tags || ''}`)).slice(0, 12)
+  : [];
+
+const excludedCategorySlugs = new Set(['car-games', 'racing']);
+const dynamicCategoryShelves = showShowcase
+  ? categories
+      .filter((c) => !excludedCategorySlugs.has(c.slug.toLowerCase()) && Number(c.games_count || 0) >= 2)
+      .slice(0, 6)
+      .map((cat) => ({
+        cat,
+        items: rankedPicksPool
+          .filter((g) => (g.category_slugs || '').toLowerCase().split(',').includes(cat.slug.toLowerCase()))
+          .slice(0, 12),
+      }))
+      .filter((entry) => entry.items.length >= 2)
+  : [];
+
+const heroPreloadCandidate = showShowcase && topPicks[0]?.thumbnail ? topPicks[0].thumbnail : games[0]?.thumbnail;
+const preloadThumb = !showAllGames && currentPageNum === 1 && heroPreloadCandidate
+  ? getAssetUrl(heroPreloadCandidate)
   : '';
 ---
 
@@ -128,11 +169,69 @@ const preloadThumb = !showAllGames && currentPageNum === 1 && games[0]?.thumbnai
   structuredData={structuredData}
 >
   <div class="home-page-content">
-    <h1 class="portal-top-h1">Play Free Online Games, Car Games &amp; OG Games on {siteName}</h1>
+    {showShowcase ? (
+      <div class="cg-spotlight-banner" id="cg-spotlight-banner">
+        <div class="spotlight-left">
+          <span class="spotlight-kicker" aria-hidden="true">&#9654; INSTANT PLAY</span>
+          <h1 class="spotlight-h1">Play Free Online Games on {siteName}</h1>
+          <span class="spotlight-sub">Zero downloads &middot; Car Games, Bus Games, Action &amp; Browser Hits</span>
+        </div>
+        <div class="spotlight-right">
+          <a href="/category/car-games" class="spotlight-cta">Explore Car Games</a>
+          <button type="button" class="spotlight-close" id="close-spotlight-btn" aria-label="Dismiss banner">&times;</button>
+        </div>
+      </div>
+    ) : (
+      <h1 class="portal-top-h1">{gridTitle} — Play Free Online Games on {siteName}</h1>
+    )}
+
+    {showShowcase && topPicks.length >= 3 && (
+      <FeaturedBento games={topPicks} title="Top picks for you" />
+    )}
+
+    {showShowcase && featuredShelfGames.length >= 2 && (
+      <GameShelf title="Featured games" games={featuredShelfGames} viewMoreHref="/?sort=popular" />
+    )}
+
+    {showShowcase && newShelfGames.length >= 2 && (
+      <GameShelf title="New games" games={newShelfGames} viewMoreHref="/?sort=new" />
+    )}
+
+    {showShowcase && portraitShelfGames.length >= 2 && (
+      <GameShelf
+        title="Play these anywhere"
+        games={portraitShelfGames}
+        viewMoreHref="/?sort=likes"
+        portrait={true}
+        belowFold={true}
+      />
+    )}
+
+    {showShowcase && carRacingShelfGames.length >= 2 && (
+      <GameShelf
+        title="Car & Racing Champions"
+        games={carRacingShelfGames}
+        viewMoreHref="/category/car-games"
+        accentBox={true}
+        iconEmoji="🏎️"
+        subtitle="Top-rated car drifting, highway racers, and driving hits directly in your browser"
+        belowFold={true}
+      />
+    )}
+
+    {showShowcase && dynamicCategoryShelves.map(({ cat, items }) => (
+      <GameShelf
+        title={/games$/i.test(cat.name) ? cat.name : `${cat.name} Games`}
+        games={items}
+        viewMoreHref={`/category/${encodeURIComponent(cat.slug)}`}
+        belowFold={true}
+      />
+    ))}
 
     {settings.show_category_bar !== 'false' && (
       <CategoryBar categories={categories} activeCategory={categoryParam} />
     )}
+
     <GameGrid
       games={games}
       title={gridTitle}
@@ -140,6 +239,7 @@ const preloadThumb = !showAllGames && currentPageNum === 1 && games[0]?.thumbnai
       activeCategory={categoryParam}
       currentPage={currentPageNum}
       showAll={showAllGames}
+      eagerCount={showShowcase && topPicks.length >= 3 ? 0 : 8}
     />
 
     <!-- Editorial Publisher Content & FAQ (Improves Brand Identity, Keyword SEO & AdSense Compliance) -->
@@ -196,6 +296,13 @@ const preloadThumb = !showAllGames && currentPageNum === 1 && games[0]?.thumbnai
   </div>
 </Layout>
 
+<script>
+  document.getElementById('close-spotlight-btn')?.addEventListener('click', () => {
+    const el = document.getElementById('cg-spotlight-banner');
+    if (el) el.style.display = 'none';
+  });
+</script>
+
 <style>
   .home-page-content {
     width: 100%;
@@ -204,12 +311,109 @@ const preloadThumb = !showAllGames && currentPageNum === 1 && games[0]?.thumbnai
     box-sizing: border-box;
   }
 
+  .cg-spotlight-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 22px;
+    padding: 11px 16px 11px 20px;
+    border-radius: 14px;
+    background: linear-gradient(90deg, #5d3df2 0%, #7d62ff 55%, #5b3de8 100%);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    box-shadow: 0 8px 24px rgba(93, 61, 242, 0.28);
+  }
+
+  .spotlight-left {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px 14px;
+    min-width: 0;
+  }
+
+  .spotlight-kicker {
+    font-size: 0.72rem;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    color: #e3ffae;
+    text-transform: uppercase;
+  }
+
+  .spotlight-h1 {
+    margin: 0;
+    font-size: 1.05rem;
+    font-weight: 800;
+    color: #ffffff;
+    letter-spacing: -0.01em;
+  }
+
+  .spotlight-sub {
+    font-size: 0.84rem;
+    color: #ede9fe;
+    font-weight: 500;
+  }
+
+  .spotlight-right {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-shrink: 0;
+  }
+
+  .spotlight-cta {
+    display: inline-block;
+    background: #e3ffae;
+    color: #0f1117;
+    font-size: 0.8rem;
+    font-weight: 800;
+    padding: 7px 15px;
+    border-radius: 999px;
+    text-decoration: none;
+    white-space: nowrap;
+    transition: transform 0.15s ease, background-color 0.15s ease;
+  }
+
+  .spotlight-cta:hover {
+    background: #f1ffd1;
+    transform: translateY(-1px);
+  }
+
+  .spotlight-close {
+    background: transparent;
+    border: none;
+    color: rgba(255, 255, 255, 0.85);
+    font-size: 1.25rem;
+    line-height: 1;
+    cursor: pointer;
+    padding: 2px 6px;
+  }
+
+  .spotlight-close:hover {
+    color: #ffffff;
+  }
+
   .portal-top-h1 {
     margin: 0 0 12px;
     font-size: 1.12rem;
     font-weight: 750;
     color: #f8fafc;
     letter-spacing: -0.02em;
+  }
+
+  @media (max-width: 760px) {
+    .cg-spotlight-banner {
+      padding: 10px 12px;
+      gap: 10px;
+    }
+
+    .spotlight-sub {
+      display: none;
+    }
+
+    .spotlight-h1 {
+      font-size: 0.94rem;
+    }
   }
 
   .about-portal-seo {

@@ -1,0 +1,242 @@
+---
+import type { Game } from '../../services/types';
+import GameCard from '../GameCard.astro';
+
+interface Props {
+  title: string;
+  games: Game[];
+  viewMoreHref?: string;
+  portrait?: boolean;
+  accentBox?: boolean;
+  subtitle?: string;
+  iconEmoji?: string;
+  belowFold?: boolean;
+}
+
+const {
+  title,
+  games = [],
+  viewMoreHref = '/?sort=popular',
+  portrait = false,
+  accentBox = false,
+  subtitle = '',
+  iconEmoji = '',
+  belowFold = false,
+} = Astro.props;
+
+const shelfGames = games.slice(0, 12);
+const shelfId = `shelf-${title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
+---
+
+{shelfGames.length >= 2 && (
+  <section
+    class={`game-shelf-section ${accentBox ? 'is-accent-shelf' : ''} ${belowFold ? 'is-deferred-shelf' : ''}`}
+    aria-label={title}
+  >
+    <div class="shelf-header">
+      <div class="shelf-title-wrap">
+        <h2 class="shelf-heading">
+          {iconEmoji && <span class="shelf-emoji" aria-hidden="true">{iconEmoji}</span>}
+          {title}
+        </h2>
+        <a href={viewMoreHref} class="shelf-more-link">View more</a>
+        {subtitle && <span class="shelf-subtext">{subtitle}</span>}
+      </div>
+
+      <div class="shelf-arrows">
+        <button
+          type="button"
+          class="shelf-arrow-btn"
+          data-shelf-prev={shelfId}
+          aria-label={`Scroll ${title} left`}
+        >
+          &lsaquo;
+        </button>
+        <button
+          type="button"
+          class="shelf-arrow-btn"
+          data-shelf-next={shelfId}
+          aria-label={`Scroll ${title} right`}
+        >
+          &rsaquo;
+        </button>
+      </div>
+    </div>
+
+    <div class="shelf-track" id={shelfId}>
+      {shelfGames.map((game) => {
+        const displayCategories = game.category_names
+          ? game.category_names.split(',').map((c) => c.trim()).filter(Boolean).slice(0, 2).join(' · ')
+          : 'Game';
+
+        return (
+          <div class={`shelf-card-slot ${portrait ? 'is-portrait-slot' : ''}`}>
+            <GameCard
+              id={game.id}
+              title={game.title}
+              slug={game.slug}
+              category={displayCategories}
+              thumbnail={game.thumbnail}
+              gamePath={game.game_path}
+              createdAt={game.created_at}
+              eager={false}
+              highPriority={false}
+              variant={portrait ? 'portrait' : 'shelf'}
+            />
+          </div>
+        );
+      })}
+    </div>
+  </section>
+)}
+
+<script>
+  document.querySelectorAll('[data-shelf-prev], [data-shelf-next]').forEach((btn) => {
+    if (btn.getAttribute('data-shelf-bound')) return;
+    btn.setAttribute('data-shelf-bound', '1');
+    btn.addEventListener('click', () => {
+      const targetId = btn.getAttribute('data-shelf-prev') || btn.getAttribute('data-shelf-next');
+      if (!targetId) return;
+      const track = document.getElementById(targetId);
+      if (!track) return;
+      const dir = btn.hasAttribute('data-shelf-next') ? 1 : -1;
+      track.scrollBy({ left: dir * Math.max(320, track.clientWidth * 0.78), behavior: 'smooth' });
+    });
+  });
+</script>
+
+<style>
+  .game-shelf-section {
+    width: 100%;
+    margin-bottom: 26px;
+  }
+
+  .game-shelf-section.is-deferred-shelf {
+    content-visibility: auto;
+    contain-intrinsic-size: 200px;
+  }
+
+  .game-shelf-section.is-accent-shelf {
+    background: linear-gradient(135deg, rgba(104, 74, 252, 0.14) 0%, rgba(23, 25, 35, 0.92) 70%);
+    border: 1px solid rgba(104, 74, 252, 0.25);
+    border-radius: 16px;
+    padding: 18px 18px 14px;
+  }
+
+  .shelf-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+
+  .shelf-title-wrap {
+    display: flex;
+    align-items: baseline;
+    gap: 10px 14px;
+    flex-wrap: wrap;
+  }
+
+  .shelf-heading {
+    margin: 0;
+    font-size: 1.16rem;
+    font-weight: 800;
+    color: #ffffff;
+    letter-spacing: -0.02em;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .shelf-emoji {
+    font-size: 1.15rem;
+  }
+
+  .shelf-more-link {
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: #c7bcff;
+    text-decoration: none;
+  }
+
+  .shelf-more-link:hover {
+    color: #ffffff;
+    text-decoration: underline;
+  }
+
+  .shelf-subtext {
+    font-size: 0.8rem;
+    color: #9ca3b8;
+    flex-basis: 100%;
+    margin-top: -4px;
+  }
+
+  .shelf-arrows {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .shelf-arrow-btn {
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: #171923;
+    color: #e2e8f0;
+    font-size: 1.15rem;
+    line-height: 1;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+  }
+
+  .shelf-arrow-btn:hover {
+    background: #25293a;
+    border-color: #684afc;
+    color: #ffffff;
+  }
+
+  .shelf-track {
+    display: flex;
+    gap: 12px;
+    overflow-x: auto;
+    scroll-behavior: smooth;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+    padding: 2px 0 4px;
+  }
+
+  .shelf-track::-webkit-scrollbar {
+    display: none;
+  }
+
+  .shelf-card-slot {
+    flex: 0 0 218px;
+    min-width: 218px;
+  }
+
+  .shelf-card-slot.is-portrait-slot {
+    flex: 0 0 185px;
+    min-width: 185px;
+  }
+
+  @media (max-width: 640px) {
+    .shelf-card-slot {
+      flex: 0 0 162px;
+      min-width: 162px;
+    }
+
+    .shelf-card-slot.is-portrait-slot {
+      flex: 0 0 142px;
+      min-width: 142px;
+    }
+
+    .shelf-arrows {
+      display: none;
+    }
+  }
+</style>
