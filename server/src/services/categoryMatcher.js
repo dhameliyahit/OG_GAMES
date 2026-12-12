@@ -4,7 +4,7 @@ import db from '../db/database.js';
 const SYNONYM_FAMILIES = {
   action: ['action', 'fight', 'fighting', 'combat', 'battle', 'brawl', 'hero', 'ninja', 'warrior', 'sword', 'survival', 'ragdoll', 'stickman', 'platformer', 'parkour'],
   racing: ['racing', 'race', 'drift', 'drifting', 'speed', 'kart', 'moto', 'motorcycle', 'bike', 'rally', 'formula', 'asphalt', 'highway', 'track', 'stunt', 'turbo'],
-  car: ['car', 'cars', 'driving', 'drive', 'vehicle', 'truck', 'parking', 'taxi', 'bus', 'drift', 'highway', 'traffic', 'race', 'racing', 'auto'],
+  car: ['car', 'cars', 'driving', 'drive', 'vehicle', 'truck', 'parking', 'taxi', 'drift', 'highway', 'traffic', 'race', 'racing', 'auto'],
   shooter: ['shooter', 'shooting', 'shoot', 'fps', 'tps', 'sniper', 'gun', 'guns', 'weapon', 'weapons', 'bullet', 'war', 'army', 'tank', 'zombie', 'combat'],
   puzzle: ['puzzle', 'brain', 'logic', 'match', 'match3', 'tetris', 'sudoku', 'chess', 'quiz', 'word', 'memory', 'card', 'solitaire', 'mahjong', 'merge', 'escape', 'maze', 'block'],
   arcade: ['arcade', 'retro', 'classic', 'endless', 'runner', 'tap', 'highscore', 'pinball', 'pong', 'brick', 'snake', 'pacman', 'casual', 'hypercasual'],
@@ -17,7 +17,7 @@ const SYNONYM_FAMILIES = {
   kids: ['kids', 'coloring', 'dressup', 'dress', 'educational', 'cute', 'animal', 'pets'],
   trc: ['trc', 'truck', 'track', 'racing', 'race', 'car', 'cars', 'driving', 'offroad', 'drift'],
   truck: ['truck', 'trc', 'racing', 'driving', 'car', 'offroad', 'monster', 'cargo'],
-  bus: ['bus', 'coach', 'transit', 'driving', 'simulator', 'parking', 'traffic', 'city', 'driver'],
+  bus: ['bus', 'buses', 'coach', 'coaches', 'minibus', 'schoolbus', 'shuttle', 'transit'],
   fps: ['fps', 'shooter', 'shooting', 'gun', 'sniper', 'combat'],
   td: ['td', 'tower', 'defense', 'strategy'],
   '2p': ['2p', '2-player', 'multiplayer', 'coop', 'pvp', 'friends'],
@@ -47,7 +47,6 @@ const buildCategoryKeywords = (cat) => {
   const words = new Set([
     ...tokenize(cat.name),
     ...tokenize(cat.slug),
-    ...tokenize(cat.description),
   ]);
 
   const stopWords = new Set(['games', 'game', 'and', 'for', 'the', 'with', 'play', 'free', 'best']);
@@ -57,10 +56,11 @@ const buildCategoryKeywords = (cat) => {
   for (const w of coreWords) {
     if (SYNONYM_FAMILIES[w]) {
       SYNONYM_FAMILIES[w].forEach((syn) => expanded.add(syn));
-    }
-    for (const [familyKey, list] of Object.entries(SYNONYM_FAMILIES)) {
-      if (w === familyKey || list.includes(w)) {
-        list.forEach((syn) => expanded.add(syn));
+    } else {
+      for (const [familyKey, list] of Object.entries(SYNONYM_FAMILIES)) {
+        if (list.includes(w)) {
+          list.forEach((syn) => expanded.add(syn));
+        }
       }
     }
   }

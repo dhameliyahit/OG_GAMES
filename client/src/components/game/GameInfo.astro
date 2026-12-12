@@ -169,14 +169,14 @@ const updatedLabel = game.updated_at
   <div class="cg-article-content">
     {game.description && (
       <div class="cg-sub-block">
-        <h3 class="cg-sub-title">About {game.title}</h3>
+        <h2 class="cg-sub-title">About {game.title}</h2>
         <p class="cg-prose-p">{game.description}</p>
       </div>
     )}
 
     {controlsList.length > 0 && (
       <div class="cg-sub-block">
-        <h3 class="cg-sub-title">Controls</h3>
+        <h2 class="cg-sub-title">Controls</h2>
         <div class="cg-controls-grid">
           {controlsList.map((ctrl) => (
             <div class="ctrl-item">
@@ -191,7 +191,7 @@ const updatedLabel = game.updated_at
     )}
 
     <div class="cg-sub-block">
-      <h3 class="cg-sub-title">How to Play &amp; Compatibility</h3>
+      <h2 class="cg-sub-title">How to Play &amp; Compatibility</h2>
       <p class="cg-prose-p">
         Launch <strong>{game.title}</strong> directly in your browser with zero downloads required. Press{' '}
         <strong>F</strong> or click the fullscreen toggle in the player bar for an immersive view, use the
@@ -201,7 +201,7 @@ const updatedLabel = game.updated_at
     </div>
 
     <div class="cg-sub-block">
-      <h3 class="cg-sub-title">{game.title} Quick FAQ</h3>
+      <h2 class="cg-sub-title">{game.title} Quick FAQ</h2>
       <div class="cg-faq-list">
         <p class="cg-prose-p">
           <strong>Can I play {game.title} for free without downloading?</strong> Yes — {game.title} is an

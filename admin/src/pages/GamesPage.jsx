@@ -46,6 +46,7 @@ import {
   deleteGame,
   upgradeAllGamesSeo,
   bulkGamesAction,
+  runAdsenseCleanup,
   getBackendUrl,
 } from '../services/api';
 import GameFormFields from '../components/GameFormFields';
@@ -256,10 +257,31 @@ const GamesPage = () => {
   const [inspectLoading, setInspectLoading] = useState(false);
   const [healingGameId, setHealingGameId] = useState(null);
   const [seoUpgradingAll, setSeoUpgradingAll] = useState(false);
+  const [adsenseCleanupBusy, setAdsenseCleanupBusy] = useState(false);
   const [selectedIds, setSelectedIds] = useState([]);
   const [bulkBusy, setBulkBusy] = useState(false);
   const [bulkCategoryId, setBulkCategoryId] = useState('');
   const [bulkLikesAmount, setBulkLikesAmount] = useState(25);
+
+  const handleAdsenseCleanup = async () => {
+    if (
+      !window.confirm(
+        'Run AdSense Policy & Content Cleanup across ALL games?\n\nThis will:\n• Remove non-bus games from Bus Games\n• Merge duplicate categories & remove GTA/Minecraft risk tags\n• Rewrite copied descriptions cleanly for OG Gamz\n• Move GTA/Minecraft/CS trademark-risk titles to Testing'
+      )
+    ) {
+      return;
+    }
+    try {
+      setAdsenseCleanupBusy(true);
+      const res = await runAdsenseCleanup({ rewriteThinOnly: true, pauseTrademarkRisk: true });
+      notify(res.message || 'AdSense cleanup completed!', 'success');
+      await fetchData({ silent: true });
+    } catch (err) {
+      notify('AdSense cleanup failed: ' + (err.response?.data?.message || err.message), 'danger');
+    } finally {
+      setAdsenseCleanupBusy(false);
+    }
+  };
 
   const handleBatchSeoUpgrade = async () => {
     try {
@@ -630,6 +652,16 @@ const GamesPage = () => {
           <p className="text-muted mb-0">Upload packages, assign categories, test gameplay, and publish.</p>
         </div>
         <div className="d-flex flex-wrap gap-2">
+          <Button
+            variant="outline-warning"
+            disabled={adsenseCleanupBusy}
+            onClick={handleAdsenseCleanup}
+            className="fw-semibold d-inline-flex align-items-center gap-1 text-dark"
+            title="Fix Bus Games mismatch, rewrite copied descriptions, remove trademark-risk categories/titles"
+          >
+            {adsenseCleanupBusy ? <Spinner size="sm" animation="border" /> : <BsShieldCheck />}
+            {adsenseCleanupBusy ? 'Cleaning Catalog...' : 'AdSense Policy Cleanup'}
+          </Button>
           <Button
             variant="outline-success"
             disabled={seoUpgradingAll}

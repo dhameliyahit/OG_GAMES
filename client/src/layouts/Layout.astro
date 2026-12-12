@@ -11,6 +11,7 @@ interface Props {
   ogImage?: string;
   ogType?: string;
   keywords?: string;
+  preloadImage?: string;
   structuredData?: Record<string, any> | Array<Record<string, any>>;
 }
 
@@ -27,6 +28,7 @@ const {
   ogImage = '',
   ogType = 'website',
   keywords = 'free online games, html5 games, browser games, webgl games, instant play games',
+  preloadImage = '',
   structuredData,
 } = Astro.props;
 
@@ -60,6 +62,9 @@ const isValidAdsensePub = /^ca-pub-\d{10,}$/i.test(adsenseClientId);
     <meta name="robots" content="index, follow, max-image-preview:large" />
     <link rel="canonical" href={canonicalUrl} />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    {preloadImage && (
+      <link rel="preload" as="image" href={preloadImage} fetchpriority="high" />
+    )}
 
     <!-- Open Graph / Facebook -->
     <meta property="og:site_name" content={siteName} />
@@ -117,11 +122,11 @@ const isValidAdsensePub = /^ca-pub-\d{10,}$/i.test(adsenseClientId);
       set:html={`window.ogTrack=function(name,params){params=params||{};try{if(typeof window.gtag==='function'){window.gtag('event',name,params);}}catch(e){}try{if(typeof window.clarity==='function'){if(name==='game_play'&&params.game_slug)window.clarity('set','game',params.game_slug);if(name==='search'&&params.search_term)window.clarity('set','search',params.search_term);}}catch(e){}};`}
     />
 
-    <!-- Google AdSense Ownership Meta & Single Global Script (No Duplicate Scripts) -->
+    <!-- Google AdSense Ownership Meta & Global Verification Script (Ad Banners stay hidden until adsense_enabled === 'true') -->
     {isValidAdsensePub && adsenseMetaEnabled && (
       <meta name="google-adsense-account" content={adsenseClientId} />
     )}
-    {adsenseEnabled && isValidAdsensePub && (
+    {isValidAdsensePub && (adsenseEnabled || adsenseMetaEnabled) && (
       <script
         is:inline
         async
@@ -130,13 +135,21 @@ const isValidAdsensePub = /^ca-pub-\d{10,}$/i.test(adsenseClientId);
       ></script>
     )}
 
-    <!-- Google Fonts: Plus Jakarta Sans & Space Grotesk -->
+    <!-- Non-Blocking Google Fonts (Prevents Render-Blocking FCP Delay on Mobile) -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700;800&display=swap"
       rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700;800&display=swap"
+      media="print"
+      onload="this.media='all'"
     />
+    <noscript>
+      <link
+        rel="stylesheet"
+        href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700;800&display=swap"
+      />
+    </noscript>
 
     <style is:global define:vars={{
       bgColor: colors.bg,
@@ -251,7 +264,7 @@ const isValidAdsensePub = /^ca-pub-\d{10,}$/i.test(adsenseClientId);
         justify-content: space-between;
         align-items: center;
         gap: 14px;
-        color: #8b92a8;
+        color: #a1a8be;
         font-size: 0.8rem;
       }
 

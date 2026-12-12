@@ -2,11 +2,14 @@
 import Layout from '../layouts/Layout.astro';
 import GameGrid from '../components/home/GameGrid.astro';
 import CategoryBar from '../components/home/CategoryBar.astro';
-import { fetchPublishedGames, fetchCategories, fetchSiteSettings } from '../services/gameService';
+import { fetchPublishedGames, fetchCategories, fetchSiteSettings, getAssetUrl } from '../services/gameService';
 
 const categoryParam = Astro.url.searchParams.get('category') || 'all';
 const searchParam = Astro.url.searchParams.get('q') || '';
 const sortParam = Astro.url.searchParams.get('sort') || '';
+const pageRaw = Astro.url.searchParams.get('page') || '1';
+const showAllGames = pageRaw === 'all';
+const currentPageNum = Math.max(1, Number(pageRaw) || 1);
 
 // Consolidate category query URLs onto clean SEO paths (/category/<slug>)
 if (categoryParam && categoryParam !== 'all' && !searchParam.trim()) {
@@ -111,6 +114,9 @@ const structuredData = [
     ],
   },
 ];
+const preloadThumb = !showAllGames && currentPageNum === 1 && games[0]?.thumbnail
+  ? getAssetUrl(games[0].thumbnail)
+  : '';
 ---
 
 <Layout
@@ -118,18 +124,28 @@ const structuredData = [
   description={pageDesc}
   canonicalUrl={categoryParam !== 'all' ? `${siteUrl}/category/${encodeURIComponent(categoryParam)}` : `${siteUrl}/`}
   keywords={seoKeywords}
+  preloadImage={preloadThumb}
   structuredData={structuredData}
 >
   <div class="home-page-content">
+    <h1 class="portal-top-h1">Play Free Online Games, Car Games &amp; OG Games on {siteName}</h1>
+
     {settings.show_category_bar !== 'false' && (
       <CategoryBar categories={categories} activeCategory={categoryParam} />
     )}
-    <GameGrid games={games} title={gridTitle} activeSort={sortParam} activeCategory={categoryParam} />
+    <GameGrid
+      games={games}
+      title={gridTitle}
+      activeSort={sortParam}
+      activeCategory={categoryParam}
+      currentPage={currentPageNum}
+      showAll={showAllGames}
+    />
 
     <!-- Editorial Publisher Content & FAQ (Improves Brand Identity, Keyword SEO & AdSense Compliance) -->
     <section class="about-portal-seo" aria-label="About OG Gamz (oggamz.com)">
       <div class="seo-intro-card">
-        <h1>Play Free Online Games, Car Games &amp; OG Games on {siteName}</h1>
+        <h2>About {siteName} (oggamz.com) — Instant HTML5 &amp; WebGL Games</h2>
         <p>
           Looking for instant <strong>online games</strong>, <strong>online car games</strong>,{' '}
           <strong>bus games</strong>, or classic <strong>OG Games</strong>? Welcome to <strong>{siteName}</strong> (
@@ -186,6 +202,14 @@ const structuredData = [
     max-width: 100%;
     padding: 8px 0 24px;
     box-sizing: border-box;
+  }
+
+  .portal-top-h1 {
+    margin: 0 0 12px;
+    font-size: 1.12rem;
+    font-weight: 750;
+    color: #f8fafc;
+    letter-spacing: -0.02em;
   }
 
   .about-portal-seo {

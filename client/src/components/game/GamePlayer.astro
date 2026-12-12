@@ -38,13 +38,13 @@ const formatCount = (n?: number) => {
   <div class={`cg-stage ${isPortrait ? 'is-portrait' : ''}`} id="stage-frame-box">
     <div class="cg-stage-loader" id="stage-loader">
       {displayThumb ? (
-        <img src={displayThumb} alt={game.title} class="cg-loader-thumb" onerror="this.style.display='none'" />
+        <img src={displayThumb} alt={game.title} width="180" height="112" decoding="async" class="cg-loader-thumb" onerror="this.style.display='none'" />
       ) : (
         <div class="cg-loader-icon-box">
           <Icon name="lucide:gamepad-2" class="w-12 h-12 text-indigo-400" />
         </div>
       )}
-      <h2 class="cg-loader-title">{game.title}</h2>
+      <div class="cg-loader-title">{game.title}</div>
 
       <div class="cg-loader-bar-outer">
         <div class="cg-loader-bar-fill"></div>
@@ -73,7 +73,7 @@ const formatCount = (n?: number) => {
   <div class="cg-bottom-bar">
     <div class="bar-left">
       {displayThumb ? (
-        <img src={displayThumb} alt={game.title} class="bar-thumb" />
+        <img src={displayThumb} alt={game.title} width="36" height="36" decoding="async" class="bar-thumb" />
       ) : (
         <div class="bar-icon-box">
           <Icon name="lucide:gamepad-2" class="w-4 h-4 text-white" />

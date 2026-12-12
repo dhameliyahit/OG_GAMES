@@ -6,11 +6,14 @@ import node from '@astrojs/node';
 
 // https://astro.build/config
 export default defineConfig({
-  site: 'https://oggames.duckdns.org',
+  site: 'https://oggamz.com',
   output: 'server',
   adapter: node({
     mode: 'middleware',
   }),
+  build: {
+    inlineStylesheets: 'always',
+  },
   integrations: [icon()],
   vite: {
     plugins: [tailwindcss()],

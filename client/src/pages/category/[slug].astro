@@ -2,10 +2,13 @@
 import Layout from '../../layouts/Layout.astro';
 import GameGrid from '../../components/home/GameGrid.astro';
 import CategoryBar from '../../components/home/CategoryBar.astro';
-import { fetchPublishedGames, fetchCategories, fetchSiteSettings } from '../../services/gameService';
+import { fetchPublishedGames, fetchCategories, fetchSiteSettings, getAssetUrl } from '../../services/gameService';
 
 const { slug } = Astro.params;
 const sortParam = Astro.url.searchParams.get('sort') || '';
+const pageRaw = Astro.url.searchParams.get('page') || '1';
+const showAllGames = pageRaw === 'all';
+const currentPageNum = Math.max(1, Number(pageRaw) || 1);
 
 const [games, categories, settings] = await Promise.all([
   fetchPublishedGames({
@@ -84,6 +87,9 @@ const structuredData = [
 ];
 
 const otherCategories = categories.filter((c) => c.slug !== activeCategoryObj.slug && Number(c.games_count || 0) > 0).slice(0, 8);
+const preloadThumb = !showAllGames && currentPageNum === 1 && games[0]?.thumbnail
+  ? getAssetUrl(games[0].thumbnail)
+  : '';
 ---
 
 <Layout
@@ -91,6 +97,7 @@ const otherCategories = categories.filter((c) => c.slug !== activeCategoryObj.sl
   description={pageDesc}
   canonicalUrl={canonicalUrl}
   keywords={keywords}
+  preloadImage={preloadThumb}
   structuredData={structuredData}
 >
   <div class="cat-page-content">
@@ -118,6 +125,8 @@ const otherCategories = categories.filter((c) => c.slug !== activeCategoryObj.sl
       activeSort={sortParam}
       activeCategory={activeCategoryObj.slug}
       basePath={`/category/${encodeURIComponent(activeCategoryObj.slug)}`}
+      currentPage={currentPageNum}
+      showAll={showAllGames}
     />
 
     <!-- Rich Editorial Genre Guide & FAQ (SEO + AdSense Content Compliance) -->

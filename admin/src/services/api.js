@@ -179,6 +179,11 @@ export const scanAllGamesHealth = async () => {
   return res.data;
 };
 
+export const runAdsenseCleanup = async (options = { rewriteThinOnly: true, pauseTrademarkRisk: true }) => {
+  const res = await api.post('/games/adsense-cleanup', options);
+  return res.data;
+};
+
 export const getSiteSettings = async () => {
   const res = await api.get('/settings');
   return res.data;

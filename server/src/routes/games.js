@@ -6,7 +6,7 @@ import { processGameZip, healAndAuditExistingGame } from '../services/zipService
 import { recordGameIssue, clearAuditIssuesForGame, recalculateGameHealth } from '../services/issueService.js';
 import { runAutomatedVerification } from '../services/verifyService.js';
 import { matchCategoriesForGame, scoreAndFilterGamesByQuery } from '../services/categoryMatcher.js';
-import { generateSeoGameDraft, countWords, getStarterLikesForGame } from '../services/seoContentService.js';
+import { generateSeoGameDraft, countWords, getStarterLikesForGame, hasSourceLeakOrBoilerplate, cleanSourceProse } from '../services/seoContentService.js';
 import { isAdminRequest, requireAdmin } from '../utils/authToken.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -94,8 +94,9 @@ const assignBestCategoriesToGame = (game, dbCategories) => {
   return matched;
 };
 
-const applySeoUpgradeToGame = (game, dbCategories) => {
-  const draft = generateSeoGameDraft(game, dbCategories);
+const applySeoUpgradeToGame = (game, dbCategories, options = {}) => {
+  const shouldRewriteOriginal = Boolean(options.rewriteOriginal) || hasSourceLeakOrBoilerplate(game.description);
+  const draft = generateSeoGameDraft(game, dbCategories, { rewriteOriginal: shouldRewriteOriginal });
   const nextTitle = draft.suggestedTitle || game.title;
   const nextControls =
     !game.controls || game.controls === '[]'
@@ -252,6 +253,94 @@ export default async function gameRoutes(fastify, options) {
       skipped: skippedCount,
       total: allGames.length,
       message: `SEO upgrade complete: ${updatedCount} games expanded to 150–210 words (${skippedCount} already rich skipped).`,
+    };
+  });
+
+  // POST one-click AdSense policy & taxonomy cleanup across all existing games
+  fastify.post('/games/adsense-cleanup', { preHandler: requireAdmin }, async (request) => {
+    const { rewriteThinOnly = true, pauseTrademarkRisk = true } = request.body || {};
+    const dbCategories = db.prepare('SELECT * FROM categories ORDER BY name ASC').all();
+    const busCat = dbCategories.find((c) => c.slug === 'bus-games');
+    const allGames = db.prepare(`${GAME_SELECT} ORDER BY g.id ASC`).all();
+
+    let fixedBusLinks = 0;
+    let sanitizedRichGames = 0;
+    let expandedThinGames = 0;
+    let pausedTrademarkGames = 0;
+    const trademarkPattern = /\b(gta|minecraft|fortnite|roblox|pokemon|mario|counter[- ]?strike|cs\s*online)\b/i;
+
+    for (const game of allGames) {
+      const busText = `${game.title} ${game.tags || ''}`;
+      const isActualBus = /\b(bus|buses|coach|coaches|minibus|schoolbus|shuttle|transit)\b/i.test(busText);
+      if (busCat && !isActualBus) {
+        const delRes = db
+          .prepare('DELETE FROM game_categories WHERE game_id = ? AND category_id = ?')
+          .run(game.id, busCat.id);
+        if (delRes.changes > 0) fixedBusLinks += 1;
+        if (game.category_id === busCat.id) {
+          const cleanGameForMatch = db.prepare(`${GAME_SELECT} WHERE g.id = ?`).get(game.id) || game;
+          const fallbackCat = assignBestCategoriesToGame(
+            cleanGameForMatch,
+            dbCategories.filter((c) => c.id !== busCat.id)
+          );
+          if (fallbackCat.matchedIds[0]) {
+            db.prepare('UPDATE games SET category_id = ? WHERE id = ?').run(fallbackCat.matchedIds[0], game.id);
+          }
+        }
+      }
+
+      const words = countWords(game.description);
+      if (words >= 130 && rewriteThinOnly) {
+        // Preserve unique 130-800+ word copy while stripping leaked third-party brands / double "Developed by"
+        if (hasSourceLeakOrBoilerplate(game.description) || /\b(?:FreezeNova|Poki|OnlineGames\.io|GameMonetize)\b/i.test(game.developer || '')) {
+          const cleanedDesc = cleanSourceProse(game.description, game.title);
+          const cleanedDev = /\b(?:FreezeNova|Poki|OnlineGames\.io|GameMonetize)\b/i.test(game.developer || '')
+            ? ''
+            : game.developer;
+          db.prepare('UPDATE games SET description = ?, developer = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?')
+            .run(cleanedDesc, cleanedDev || '', game.id);
+          sanitizedRichGames += 1;
+        }
+      } else {
+        const refreshed = db.prepare(`${GAME_SELECT} WHERE g.id = ?`).get(game.id);
+        applySeoUpgradeToGame(refreshed || game, dbCategories, { rewriteOriginal: true });
+        expandedThinGames += 1;
+      }
+
+      if (pauseTrademarkRisk && game.status === 'published' && trademarkPattern.test(`${game.title} ${game.slug}`)) {
+        db.prepare("UPDATE games SET status = 'testing', updated_at = CURRENT_TIMESTAMP WHERE id = ?").run(game.id);
+        pausedTrademarkGames += 1;
+      }
+    }
+
+    // Merge duplicate / policy-risk categories safely if redundant
+    const shooterCat = dbCategories.find((c) => c.slug === 'shooter');
+    const shootingCat = dbCategories.find((c) => c.slug === 'shooting');
+    if (shooterCat && shootingCat) {
+      db.prepare('INSERT OR IGNORE INTO game_categories (game_id, category_id) SELECT game_id, ? FROM game_categories WHERE category_id = ?').run(shooterCat.id, shootingCat.id);
+      db.prepare('DELETE FROM categories WHERE id = ?').run(shootingCat.id);
+    }
+    const carCat = dbCategories.find((c) => c.slug === 'car-games');
+    const drivingCat = dbCategories.find((c) => c.slug === 'driving');
+    if (carCat && drivingCat) {
+      db.prepare('INSERT OR IGNORE INTO game_categories (game_id, category_id) SELECT game_id, ? FROM game_categories WHERE category_id = ?').run(carCat.id, drivingCat.id);
+      db.prepare('DELETE FROM categories WHERE id = ?').run(drivingCat.id);
+    }
+    for (const riskySlug of ['gta-game', 'minecraft']) {
+      const rc = dbCategories.find((c) => c.slug === riskySlug);
+      if (rc) {
+        db.prepare('DELETE FROM game_categories WHERE category_id = ?').run(rc.id);
+        db.prepare('DELETE FROM categories WHERE id = ?').run(rc.id);
+      }
+    }
+
+    return {
+      success: true,
+      fixedBusLinks,
+      sanitizedRichGames,
+      expandedThinGames,
+      pausedTrademarkGames,
+      message: `AdSense cleanup done: removed ${fixedBusLinks} mistaken Bus Games links, sanitized ${sanitizedRichGames} rich descriptions (preserving unique words), expanded ${expandedThinGames} thin games, merged duplicate categories, and paused ${pausedTrademarkGames} trademark-risk title(s) to Testing.`,
     };
   });
 

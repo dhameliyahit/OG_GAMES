@@ -102,14 +102,26 @@ const GENRE_PLAY_GUIDES = [
 const pickGenreProfile = (haystack) =>
   GENRE_PLAY_GUIDES.find((g) => g.match.test(haystack)) || GENRE_PLAY_GUIDES[GENRE_PLAY_GUIDES.length - 1];
 
-const cleanSourceProse = (text, title) => {
-  return String(text || '')
-    .replace(new RegExp(`^About\\s+${title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*`, 'i'), '')
-    .replace(/\b(?:on|at)\s+(?:OnlineGames\.io|GameMonetize|Itch\.io|CrazyGames|Poki)\b/gi, 'directly in your browser')
-    .replace(/\b(?:OnlineGames\.io|GameMonetize|Freezenova)\b/gi, 'OG Gamz')
-    .replace(/\s+/g, ' ')
+const LEAKED_BRAND_SRC = '\\b(?:OnlineGames\\.io|GameMonetize|FreezeNova|CrazyGames|Poki|Itch\\.io|WGPlayground|Y8\\.com|Kizi|Friv|Miniclip|Kongregate|Armor\\s*Games)\\b';
+const LEAKED_BRAND_PATTERN = new RegExp(LEAKED_BRAND_SRC, 'gi');
+const LEAKED_BRAND_TEST = new RegExp(LEAKED_BRAND_SRC, 'i');
+
+export const cleanSourceProse = (text, title = '') => {
+  const cleanTitle = String(title || '').trim();
+  let out = String(text || '');
+  if (cleanTitle) {
+    out = out.replace(new RegExp(`^About\\s+${cleanTitle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*`, 'i'), '');
+  }
+  return out
+    .replace(/^(?:Developed by\s+[^,]+,\s*)+/i, '')
+    .replace(/\b(?:on|at)\s+(?:OnlineGames\.io|GameMonetize|Itch\.io|CrazyGames|Poki|FreezeNova|Y8|Kizi|Friv|Miniclip|Kongregate)\b/gi, 'directly in your browser')
+    .replace(LEAKED_BRAND_PATTERN, 'OG Gamz')
+    .replace(/[ \t]{2,}/g, ' ')
     .trim();
 };
+
+export const hasSourceLeakOrBoilerplate = (text = '') =>
+  /^(?:Developed by\s+[^,]+,\s*){2,}/i.test(String(text || '').trim()) || LEAKED_BRAND_TEST.test(String(text || ''));
 
 const CLOSING_VARIANTS = [
   ({ title, engine, platforms }) =>
@@ -140,7 +152,8 @@ const hashIndex = (str, len) => {
 /**
  * Generate a 150–210 word SEO-optimized description, cleaned title, tags & starter controls
  */
-export const generateSeoGameDraft = (input = {}, dbCategories = null) => {
+export const generateSeoGameDraft = (input = {}, dbCategories = null, options = {}) => {
+  const { rewriteOriginal = false } = options || {};
   const cats = dbCategories || db.prepare('SELECT * FROM categories ORDER BY name ASC').all();
   const title = cleanSeoTitle(input.title || '') || 'Untitled Browser Game';
 
@@ -200,9 +213,12 @@ export const generateSeoGameDraft = (input = {}, dbCategories = null) => {
     .map((c) => `${c.keys} (${c.action})`)
     .join(', ');
 
+  const cleanDev = String(input.developer || '')
+    .replace(LEAKED_BRAND_PATTERN, '')
+    .trim();
   const devText =
-    input.developer && !/no developer|html5 studio|online studio/i.test(input.developer)
-      ? `Developed by ${input.developer.trim()}, `
+    cleanDev && !/no developer|html5 studio|online studio|og gamz|og games/i.test(cleanDev)
+      ? `Developed by ${cleanDev}, `
       : '';
 
   const engine = input.game_engine || 'HTML5 / WebGL';
@@ -210,15 +226,12 @@ export const generateSeoGameDraft = (input = {}, dbCategories = null) => {
 
   const idx = hashIndex(title, 4);
   const genreLower = genreLabel.toLowerCase();
-  const introCore =
-    countWords(existingDesc) >= 18
-      ? existingDesc
-      : `${devText}${title} is an instant-play free online ${genreLower} game you can launch directly in your web browser with ${profile.focus}. Jump straight into the action with quick startup, smooth pacing, and classic og games style arcade flow from the very first stage.`;
+  const keepOriginalSnippet = !rewriteOriginal && countWords(existingDesc) >= 18;
+  const introCore = keepOriginalSnippet
+    ? existingDesc
+    : `${devText}${title} is an instant-play free online ${genreLower} game you can launch directly in your web browser with ${profile.focus}. Jump straight into the action with quick startup, smooth pacing, and responsive browser arcade flow from the very first stage.`;
 
-  const p1 =
-    countWords(existingDesc) >= 18
-      ? `${devText}${introCore}`
-      : introCore;
+  const p1 = keepOriginalSnippet ? `${devText}${introCore}` : introCore;
 
   const p2 = `${CONTROL_INTROS[idx]({ title, ctrlSummary })} ${profile.gameplayTip}`;
 

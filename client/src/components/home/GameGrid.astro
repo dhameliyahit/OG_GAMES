@@ -10,13 +10,42 @@ interface Props {
   activeSort?: string;
   activeCategory?: string;
   basePath?: string;
+  currentPage?: number;
+  pageSize?: number;
+  showAll?: boolean;
 }
 
-const { games = [], title = 'All Games', activeSort = '', activeCategory = 'all', basePath = '' } = Astro.props;
+const {
+  games = [],
+  title = 'All Games',
+  activeSort = '',
+  activeCategory = 'all',
+  basePath = '',
+  currentPage = 1,
+  pageSize = 35,
+  showAll = false,
+} = Astro.props;
+
+const targetRoot = basePath || (activeCategory && activeCategory !== 'all' ? `/category/${encodeURIComponent(activeCategory)}` : '/');
+const totalGames = games.length;
+const totalPages = Math.max(1, Math.ceil(totalGames / pageSize));
+const safePage = Math.min(Math.max(1, Number(currentPage) || 1), totalPages);
+const visibleGames = showAll
+  ? games
+  : games.slice((safePage - 1) * pageSize, safePage * pageSize);
+
 const buildSortHref = (sortKey: string) => {
-  const targetBase = basePath || (activeCategory && activeCategory !== 'all' ? `/category/${encodeURIComponent(activeCategory)}` : '/');
-  if (!sortKey) return targetBase;
-  return `${targetBase}?sort=${encodeURIComponent(sortKey)}`;
+  if (!sortKey) return targetRoot;
+  return `${targetRoot}?sort=${encodeURIComponent(sortKey)}`;
+};
+
+const buildPageHref = (pageNum: number | 'all') => {
+  const params = new URLSearchParams();
+  if (activeSort) params.set('sort', activeSort);
+  if (pageNum === 'all') params.set('page', 'all');
+  else if (pageNum > 1) params.set('page', String(pageNum));
+  const qs = params.toString();
+  return qs ? `${targetRoot}?${qs}` : targetRoot;
 };
 ---
 
@@ -25,42 +54,63 @@ const buildSortHref = (sortKey: string) => {
     <div class="header-title-box">
       <div class="title-indicator"></div>
       <h2 class="grid-title">{title}</h2>
-      <span class="grid-count">{games.length}</span>
+      <span class="grid-count">{totalGames}</span>
     </div>
 
-    <div class="sort-pills-bar" role="navigation" aria-label="Sort games">
+    <nav class="sort-pills-bar" aria-label="Sort games">
       <a href={buildSortHref('')} class={`sort-pill ${!activeSort || activeSort === 'new' ? 'active' : ''}`}>Newest First</a>
       <a href={buildSortHref('popular')} class={`sort-pill ${activeSort === 'popular' ? 'active' : ''}`}>Most Played</a>
       <a href={buildSortHref('likes')} class={`sort-pill ${activeSort === 'likes' ? 'active' : ''}`}>Most Liked</a>
-    </div>
+    </nav>
   </div>
 
-  {games.length === 0 ? (
+  {totalGames === 0 ? (
     <div class="empty-box">
       <Icon name="lucide:gamepad-2" class="empty-icon" />
       <h3 class="empty-title">No games available</h3>
       <p class="empty-desc">New games will appear here soon. Stay tuned!</p>
     </div>
   ) : (
-    <div class="minimal-grid">
-      {games.map((game) => {
-        const displayCategories = game.category_names
-          ? game.category_names.split(',').map((c) => c.trim()).filter(Boolean).slice(0, 2).join(' · ')
-          : 'Game';
+    <>
+      <div class="minimal-grid">
+        {visibleGames.map((game, idx) => {
+          const displayCategories = game.category_names
+            ? game.category_names.split(',').map((c) => c.trim()).filter(Boolean).slice(0, 2).join(' · ')
+            : 'Game';
 
-        return (
-          <GameCard
-            id={game.id}
-            title={game.title}
-            slug={game.slug}
-            category={displayCategories}
-            thumbnail={game.thumbnail}
-            gamePath={game.game_path}
-            createdAt={game.created_at}
-          />
-        );
-      })}
-    </div>
+          return (
+            <GameCard
+              id={game.id}
+              title={game.title}
+              slug={game.slug}
+              category={displayCategories}
+              thumbnail={game.thumbnail}
+              gamePath={game.game_path}
+              createdAt={game.created_at}
+              eager={idx < 8}
+              highPriority={idx < 2}
+            />
+          );
+        })}
+      </div>
+
+      {totalPages > 1 && !showAll && (
+        <nav class="grid-pagination" aria-label="Game pages">
+          {safePage > 1 && (
+            <a href={buildPageHref(safePage - 1)} class="page-btn">&larr; Prev</a>
+          )}
+          {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
+            <a href={buildPageHref(p)} class={`page-btn ${p === safePage ? 'active' : ''}`} aria-current={p === safePage ? 'page' : undefined}>
+              {p}
+            </a>
+          ))}
+          {safePage < totalPages && (
+            <a href={buildPageHref(safePage + 1)} class="page-btn">Next &rarr;</a>
+          )}
+          <a href={buildPageHref('all')} class="page-btn page-all-btn">View All ({totalGames})</a>
+        </nav>
+      )}
+    </>
   )}
 </section>
 
@@ -103,9 +153,9 @@ const buildSortHref = (sortKey: string) => {
   .grid-count {
     font-size: 0.75rem;
     font-weight: 700;
-    color: #a99aff;
-    background: rgba(128,101,255,0.12);
-    border: 1px solid rgba(128,101,255,0.2);
+    color: #c7bcff;
+    background: rgba(128,101,255,0.16);
+    border: 1px solid rgba(128,101,255,0.28);
     border-radius: 20px;
     padding: 3px 9px;
   }
@@ -151,6 +201,48 @@ const buildSortHref = (sortKey: string) => {
     gap: 18px;
   }
 
+  .minimal-grid > :global(:nth-child(n + 11)) {
+    content-visibility: auto;
+    contain-intrinsic-size: 215px;
+  }
+
+  .grid-pagination {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    margin-top: 26px;
+  }
+
+  .page-btn {
+    padding: 7px 13px;
+    border-radius: 999px;
+    background: #171923;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    color: #cbd5e1;
+    font-size: 0.8rem;
+    font-weight: 600;
+    text-decoration: none;
+    transition: background-color 0.16s ease, border-color 0.16s ease;
+  }
+
+  .page-btn:hover {
+    background: #222638;
+    border-color: rgba(128, 101, 255, 0.55);
+    color: #fff;
+  }
+
+  .page-btn.active {
+    background: #684afc;
+    border-color: #684afc;
+    color: #fff;
+  }
+
+  .page-all-btn {
+    color: #c7bcff;
+  }
+
   .empty-box {
     text-align: center;
     padding: 55px 20px;
@@ -174,7 +266,7 @@ const buildSortHref = (sortKey: string) => {
   }
 
   .empty-desc {
-    color: #85899a;
+    color: #9ca3b8;
     font-size: 0.85rem;
     margin: 0;
   }

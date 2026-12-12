@@ -4,6 +4,7 @@ import multipart from '@fastify/multipart';
 import fastifyStatic from '@fastify/static';
 import path from 'node:path';
 import fs from 'node:fs';
+import zlib from 'node:zlib';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import categoryRoutes from './routes/categories.js';
@@ -37,9 +38,32 @@ function applySecurityHeaders(req, setHeader) {
   }
 }
 
-// Security headers across portal, API, and noindex protection on /admin + /api
+// Security headers + Gzip/Brotli compression on Fastify payloads across portal and API
 fastify.addHook('onSend', async (request, reply, payload) => {
   applySecurityHeaders(request, (k, v) => reply.header(k, v));
+
+  if (!payload || reply.getHeader('content-encoding')) return payload;
+  const contentType = String(reply.getHeader('content-type') || '');
+  const isCompressible = /(text\/|application\/json|application\/javascript|application\/xml|image\/svg\+xml)/i.test(contentType);
+  if (!isCompressible) return payload;
+
+  const buf = Buffer.isBuffer(payload)
+    ? payload
+    : typeof payload === 'string'
+      ? Buffer.from(payload)
+      : null;
+  if (!buf || buf.length < 1024) return payload;
+
+  const acceptEnc = String(request.headers['accept-encoding'] || '');
+  reply.header('Vary', 'Accept-Encoding');
+  if (acceptEnc.includes('br')) {
+    reply.header('Content-Encoding', 'br');
+    return zlib.brotliCompressSync(buf, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 4 } });
+  }
+  if (acceptEnc.includes('gzip')) {
+    reply.header('Content-Encoding', 'gzip');
+    return zlib.gzipSync(buf, { level: 6 });
+  }
   return payload;
 });
 
@@ -65,6 +89,8 @@ if (!fs.existsSync(uploadsRoot)) {
 await fastify.register(fastifyStatic, {
   root: uploadsRoot,
   prefix: '/uploads/',
+  maxAge: 1000 * 60 * 60 * 24 * 30, // 30 days
+  immutable: true,
   decorateReply: false
 });
 
@@ -76,6 +102,7 @@ if (!fs.existsSync(gamesRoot)) {
 await fastify.register(fastifyStatic, {
   root: gamesRoot,
   prefix: '/games/',
+  maxAge: 1000 * 60 * 60 * 24 * 7, // 7 days
   decorateReply: false,
   setHeaders(res) {
     res.setHeader('Permissions-Policy', 'microphone=(), camera=(), geolocation=()');
@@ -128,7 +155,13 @@ if (fs.existsSync(adminDistPath)) {
   await fastify.register(fastifyStatic, {
     root: adminDistPath,
     prefix: '/admin/',
-    decorateReply: false
+    maxAge: 1000 * 60 * 60 * 24 * 7,
+    decorateReply: false,
+    setHeaders(res, filePath) {
+      if (filePath.endsWith('index.html')) {
+        res.setHeader('Cache-Control', 'no-cache');
+      }
+    }
   });
 }
 
@@ -137,8 +170,14 @@ if (fs.existsSync(clientStaticPath)) {
   await fastify.register(fastifyStatic, {
     root: clientStaticPath,
     prefix: '/',
+    maxAge: 1000 * 60 * 60 * 24 * 7,
     decorateReply: false,
-    wildcard: false
+    wildcard: false,
+    setHeaders(res, filePath) {
+      if (filePath.includes(`${path.sep}_astro${path.sep}`) || filePath.includes('/_astro/')) {
+        res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+      }
+    }
   });
 }
 
